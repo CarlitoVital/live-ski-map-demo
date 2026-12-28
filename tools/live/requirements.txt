@@ -1,0 +1,7 @@
+# The live job (tools/live/update_live.py): the versions it was tested with.
+# "demo" and "check" need none of these; "weather" needs numpy, h5py and pyproj; "snow" numpy, rasterio and pillow.
+numpy==2.5.5
+h5py==3.16.0
+pyproj==3.8.0
+rasterio==1.5.2
+pillow==13.0.0

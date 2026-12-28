@@ -1,0 +1,26 @@
+[
+ {
+  "name": "today",
+  "title": "Typical day, real clock"
+ },
+ {
+  "name": "early",
+  "title": "Early season"
+ },
+ {
+  "name": "powder",
+  "title": "Powder day"
+ },
+ {
+  "name": "storm",
+  "title": "Storm"
+ },
+ {
+  "name": "spring",
+  "title": "Spring"
+ },
+ {
+  "name": "evening",
+  "title": "Evening"
+ }
+]

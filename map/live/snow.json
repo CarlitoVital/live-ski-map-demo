@@ -1,0 +1,238 @@
+{
+ "updated": "2026-12-28T13:16:54+01:00",
+ "bounds": [
+  -13000.0,
+  -13000.0,
+  13000.0,
+  13000.0
+ ],
+ "satellite": {
+  "source": "Copernicus Sentinel-2 L2A scene classification, via AWS Open Data (Element 84)",
+  "looks": [
+   {
+    "date": "2026-12-26",
+    "share": 0.573
+   },
+   {
+    "date": "2026-12-21",
+    "share": 0.079
+   },
+   {
+    "date": "2026-12-18",
+    "share": 0.0
+   },
+   {
+    "date": "2026-12-16",
+    "share": 0.009
+   },
+   {
+    "date": "2026-12-11",
+    "share": 0.001
+   }
+  ],
+  "trusted": 0.573,
+  "max_age_days": 5,
+  "days": 20,
+  "new_snow_since_cm": {
+   "2026-12-26": 0
+  },
+  "scenes": [
+   {
+    "scene": "S2C_32TNS_20261209_0_L2A",
+    "date": "2026-12-09",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2A_32TNS_20261211_1_L2A",
+    "date": "2026-12-11",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2B_32TNS_20261211_0_L2A",
+    "date": "2026-12-11",
+    "clear": 0.012
+   },
+   {
+    "scene": "S2C_32TNS_20261213_0_L2A",
+    "date": "2026-12-13",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2B_32TNS_20261214_0_L2A",
+    "date": "2026-12-14",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2A_32TNS_20261215_0_L2A",
+    "date": "2026-12-15",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2C_32TNS_20261216_0_L2A",
+    "date": "2026-12-16",
+    "clear": 0.573
+   },
+   {
+    "scene": "S2A_32TNS_20261218_1_L2A",
+    "date": "2026-12-18",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2B_32TNS_20261218_0_L2A",
+    "date": "2026-12-18",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2C_32TNS_20261219_0_L2A",
+    "date": "2026-12-19",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2A_32TNS_20261221_1_L2A",
+    "date": "2026-12-21",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2B_32TNS_20261221_0_L2A",
+    "date": "2026-12-21",
+    "clear": 0.275
+   },
+   {
+    "scene": "S2C_32TNS_20261223_0_L2A",
+    "date": "2026-12-23",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2B_32TNS_20261224_0_L2A",
+    "date": "2026-12-24",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2A_32TNS_20261225_0_L2A",
+    "date": "2026-12-25",
+    "clear": 0.0
+   },
+   {
+    "scene": "S2C_32TNS_20261226_0_L2A",
+    "date": "2026-12-26",
+    "clear": 0.573
+   }
+  ]
+ },
+ "line": {
+  "m": 859,
+  "date": "2026-12-27",
+  "how": "between Chur (556 m, no snow) and Alvaneu Dorf (1162 m, 3 cm)",
+  "north_shift_m": 110.0
+ },
+ "stations": [
+  {
+   "abbr": "CHU",
+   "name": "Chur",
+   "h": 556.0,
+   "km": 14.3,
+   "date": "2026-12-27",
+   "depth_cm": 0.0,
+   "new_cm": 0.0
+  },
+  {
+   "abbr": "THS",
+   "name": "Thusis",
+   "h": 672.0,
+   "km": 12.8,
+   "date": "2026-12-27",
+   "depth_cm": null,
+   "new_cm": null
+  },
+  {
+   "abbr": "TIC",
+   "name": "Tiefencastel",
+   "h": 897.0,
+   "km": 9.9,
+   "date": "2026-12-27",
+   "depth_cm": null,
+   "new_cm": null
+  },
+  {
+   "abbr": "FIL",
+   "name": "Filisur",
+   "h": 1030.0,
+   "km": 11.3,
+   "date": "2026-12-27",
+   "depth_cm": null,
+   "new_cm": null
+  },
+  {
+   "abbr": "ALV",
+   "name": "Alvaneu Dorf",
+   "h": 1162.0,
+   "km": 9.0,
+   "date": "2026-12-27",
+   "depth_cm": 3.0,
+   "new_cm": null
+  },
+  {
+   "abbr": "TST",
+   "name": "Tschiertschen",
+   "h": 1273.0,
+   "km": 7.7,
+   "date": "2026-12-27",
+   "depth_cm": 25.0,
+   "new_cm": null
+  },
+  {
+   "abbr": "MST",
+   "name": "Monstein",
+   "h": 1595.0,
+   "km": 13.7,
+   "date": "2026-12-27",
+   "depth_cm": 39.0,
+   "new_cm": null
+  },
+  {
+   "abbr": "ARO",
+   "name": "Arosa",
+   "h": 1878.0,
+   "km": 7.7,
+   "date": "2026-12-27",
+   "depth_cm": 68.0,
+   "new_cm": null
+  }
+ ],
+ "source": "MeteoSwiss open data (CC BY), manual stations ogd-nime; Copernicus Sentinel-2",
+ "check": [
+  {
+   "day": "2026-12-26",
+   "clear": 0.573,
+   "stations_day": "2026-12-26",
+   "line_m": 784,
+   "pixels": 669193,
+   "agree": 0.959,
+   "best_line_m": 950,
+   "best_agree": 0.974,
+   "satellite_snow": 0.897
+  },
+  {
+   "day": "2026-12-21",
+   "clear": 0.275,
+   "stations_day": "2026-12-21",
+   "line_m": 614,
+   "pixels": 360125,
+   "agree": 0.997,
+   "best_line_m": 1200,
+   "best_agree": 0.997,
+   "satellite_snow": 0.997
+  },
+  {
+   "day": "2026-12-16",
+   "clear": 0.573,
+   "stations_day": "2026-12-16",
+   "line_m": 614,
+   "pixels": 667128,
+   "agree": 0.925,
+   "best_line_m": 775,
+   "best_agree": 0.93,
+   "satellite_snow": 0.901
+  }
+ ]
+}

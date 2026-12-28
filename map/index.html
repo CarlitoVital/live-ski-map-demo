@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arosa Lenzerheide 3D map</title>
+<meta name="author" content="[your name]">
+<meta name="description" content="Unofficial 3D map of the Arosa Lenzerheide ski area from open data: slopes, lifts, restaurants, public transport and services, each layer switchable, with a live demo of lift and slope status, moving lifts and skiers, snow cover and weather.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/"}}</script>
+</head>
+<body>
+<div id="map" role="application" tabindex="0" data-t-attr="aria-label:map.aria" aria-label="3D map of Arosa Lenzerheide. Drag or use the arrow keys to move; right-drag, two fingers or Shift and the arrow keys to rotate and tilt; scroll, pinch or the + and − keys to zoom."></div>
+<div id="pois" aria-live="off"></div>
+<div id="tip" hidden></div>
+
+<header id="top">
+  <div class="brand">
+    <h1>Arosa Lenzerheide</h1>
+    <p data-t="brand.sub">Unofficial 3D map from open data</p>
+  </div>
+  <div class="search">
+    <label for="q" class="sr" data-t="search.label">Search the map</label>
+    <input id="q" type="search" data-t-attr="placeholder:search.placeholder" placeholder="Search lifts, slopes, huts, stops…" autocomplete="off" spellcheck="false">
+    <ul id="results" role="listbox" hidden></ul>
+  </div>
+  <section id="liveBar" data-t-attr="aria-label:live.bar" aria-label="Live status" hidden>
+    <div id="demoLine" hidden>
+      <strong class="demo-tag" data-t="live.demo">Demo, not the real status</strong>
+      <label for="scenario" class="sr" data-t="live.scenario">Demo scenario</label>
+      <select id="scenario"></select>
+    </div>
+    <p id="liveSummary" aria-live="polite"></p>
+    <p id="liveWarn" role="status" hidden></p>
+    <div class="live-actions">
+      <button type="button" id="onlyOpen" aria-pressed="false" data-t="live.onlyOpen">Only what's open</button>
+      <button type="button" id="listBtn" aria-haspopup="dialog" data-t="live.listBtn">List of lifts and slopes</button>
+    </div>
+  </section>
+</header>
+
+<button id="layersBtn" type="button" aria-controls="panel" aria-expanded="false" data-t="layers.btn">Layers</button>
+<aside id="panel" data-t-attr="aria-label:layers.title" aria-label="Layers">
+  <div class="panel-head">
+    <h2 data-t="layers.title">Layers</h2>
+    <div class="all">
+      <button type="button" id="allOn" data-t="layers.allOn">All on</button>
+      <button type="button" id="allOff" data-t="layers.allOff">All off</button>
+      <button type="button" id="panelClose" class="only-sheet" data-t-attr="aria-label:layers.close" aria-label="Close layers">×</button>
+    </div>
+  </div>
+  <div id="liveLegend"></div>
+  <div id="legend"></div>
+</aside>
+
+<div id="tools" role="toolbar" data-t-attr="aria-label:tools.label" aria-label="View">
+  <button type="button" id="zoomIn" data-t-attr="title:tools.zoomIn;aria-label:tools.zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+  <button type="button" id="zoomOut" data-t-attr="title:tools.zoomOut;aria-label:tools.zoomOut" title="Zoom out" aria-label="Zoom out">−</button>
+  <button type="button" id="north" data-t-attr="title:tools.north;aria-label:tools.northAria" title="North up" aria-label="Turn north up"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><g id="needle"><path d="M12 3l4 9h-8z" fill="#D3262A"/><path d="M12 21l-4-9h8z" fill="currentColor"/></g></svg></button>
+  <button type="button" id="tilt" data-t-attr="title:tools.tilt;aria-label:tools.tiltAria" title="Top view / 3D view" aria-label="Switch between top view and 3D view">2D</button>
+  <button type="button" id="home" data-t-attr="title:tools.home;aria-label:tools.homeAria" title="Whole area" aria-label="Show the whole area"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z" fill="currentColor"/></svg></button>
+</div>
+
+<section id="card" hidden aria-live="polite">
+  <button type="button" id="cardClose" data-t-attr="aria-label:card.close" aria-label="Close">×</button>
+  <div class="card-kind"><span id="cardSwatch"></span><span id="cardKind"></span></div>
+  <h3 id="cardTitle"></h3>
+  <div id="cardStatus" hidden></div>
+  <dl id="cardRows"></dl>
+  <div class="card-actions">
+    <a id="cardLink" target="_blank" rel="noopener noreferrer" hidden data-t="card.website">Website</a>
+    <button type="button" id="cardZoom" data-t="card.zoom">Zoom to</button>
+  </div>
+</section>
+
+<footer id="attrib">
+  <span data-t="foot.unofficial" data-t-unnamed="foot.unofficialUnnamed">Unofficial map, not the resort's own.</span>
+  <span data-t="foot.data">Data: © swisstopo · © OpenStreetMap contributors (ODbL) via OpenSkiMap and Overture Maps · Overture Maps Foundation · BAV · opentransportdata.swiss · BAFU · MeteoSwiss · Copernicus Sentinel-2</span>
+  <span class="foot-btns"><button type="button" id="langBtn" lang="de" data-t="foot.lang" data-t-attr="aria-label:foot.langAria" aria-label="Auf Deutsch">Deutsch</button>
+    <button type="button" id="aboutBtn" data-t="foot.about">About</button></span>
+</footer>
+
+<dialog id="list" aria-labelledby="listTitle">
+  <div class="list-head">
+    <h2 id="listTitle" data-t="list.title">Lifts and slopes</h2>
+    <form method="dialog"><button type="submit" class="list-close" data-t-attr="aria-label:list.close" aria-label="Close the list">×</button></form>
+  </div>
+  <p id="listSummary"></p>
+  <div class="list-tabs" role="tablist" data-t-attr="aria-label:list.tabs" aria-label="Lifts, slopes or trails">
+    <button type="button" role="tab" id="tabLifts" aria-selected="true" aria-controls="listBody" data-t="list.lifts">Lifts</button>
+    <button type="button" role="tab" id="tabSlopes" aria-selected="false" aria-controls="listBody" tabindex="-1" data-t="list.slopes">Slopes</button>
+    <button type="button" role="tab" id="tabTrails" aria-selected="false" aria-controls="listBody" tabindex="-1" data-t="list.trails">Trails</button>
+  </div>
+  <div id="listBody" role="tabpanel" aria-labelledby="tabLifts"></div>
+</dialog>
+
+<dialog id="about">
+  <h2 data-t="about.title">About this map</h2>
+  <p data-t="about.p1">A 3D map of the Arosa Lenzerheide ski area in Graubünden, Switzerland, and the valleys around it (26 × 26 km, Swiss LV95 coordinates), built only from open data. It is not made by the ski area or its operators: lift and slope status, opening hours and timetables can differ. Check them with the operators before you go.</p>
+  <p data-t="about.p2" data-t-unnamed="about.p2Unnamed">A prototype, to show what a live map on the ski area's website could do. The lift and slope status is a demo until the ski area connects its own.</p>
+  <ul id="sources"></ul>
+  <p data-t="about.p3">Drag or use the arrow keys to move. Right-drag, Ctrl-drag, two fingers or Shift and the arrow keys to rotate and tilt. Scroll, pinch or + and − to zoom. Click or tap anything for its details. The link in the address bar keeps the view and the layers.</p>
+  <form method="dialog"><button type="submit" data-t="about.close">Close</button></form>
+</dialog>
+
+<div id="loading" role="status">
+  <p id="loadText" data-t="load.start">Loading the map…</p>
+  <div class="bar"><div id="loadBar"></div></div>
+  <noscript>This map needs JavaScript. <span lang="de">Diese Karte braucht JavaScript.</span></noscript>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

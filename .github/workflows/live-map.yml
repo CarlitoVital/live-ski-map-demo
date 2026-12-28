@@ -1,0 +1,108 @@
+# The live demo on GitHub Pages, with the job running. Every 10 minutes the demo status and the MeteoSwiss
+# weather are refreshed and the site is published with them; once a day, and after every push, the snow too.
+#
+# tools/live/export_demo.py puts this file into the demo's repository as .github/workflows/live-map.yml.
+# There, once: Settings > Pages > Build and deployment > Source: GitHub Actions. Until then the runs only
+# test the job and publish nothing.
+#
+# - GitHub starts scheduled runs at most every 5 minutes, and often late, most of all on the hour.
+# - In a public repository it stops the schedule after 60 days without a commit. To start it again: a commit,
+#   or Actions > Live map > Enable workflow.
+# - In a public repository the minutes are free. In a private one (Pages needs a paid plan there), run it
+#   hourly: every 10 minutes is about 4,300 runs a month, each counted as at least 2 minutes.
+name: Live map
+
+on:
+  push:
+  schedule:
+    - cron: '4-59/10 * * * *'   # the status and the weather
+    - cron: '29 15 * * *'       # the snow as well, once the day's satellite pass is processed
+  workflow_dispatch:            # by hand, from the Actions tab
+
+permissions: {}
+
+concurrency:                    # one run at a time; a late one waits, none is cut off
+  group: live-map
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      pages: ${{ steps.pages.outputs.on }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: tools/live/requirements.txt
+
+      - name: Packages
+        run: python -m pip install --disable-pip-version-check -r tools/live/requirements.txt
+
+      # the live files of the run before, and what it read of the forecast; saved again at the end of this run
+      - uses: actions/cache@v6
+        with:
+          path: |
+            .cache/live/weather
+            map/live/weather.json
+            map/live/snow.json
+            map/live/snow.webp
+          key: live-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: live-
+
+      - name: Demo status
+        run: python -I tools/live/update_live.py demo
+
+      # a source that fails leaves its last file in place, and the page shows that file's time
+      - name: Weather
+        run: python -I tools/live/update_live.py weather || echo "::warning::weather failed; the last weather.json stays"
+
+      - name: Snow
+        if: github.event_name != 'schedule' || github.event.schedule == '29 15 * * *'
+        run: python -I tools/live/update_live.py snow || echo "::warning::snow failed; the last snow files stay"
+
+      - name: Check
+        run: python -I tools/live/update_live.py check
+
+      - name: Site
+        run: python -I tools/live/build_site.py _site
+
+      - name: Is GitHub Pages on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = workflow ]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "on=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Nothing is published yet. Settings > Pages > Build and deployment > Source: GitHub Actions"
+          fi
+
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.pages.outputs.on == 'true'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.pages == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
