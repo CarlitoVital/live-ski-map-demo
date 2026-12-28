@@ -80,11 +80,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = workflow ]; then
+          answer=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '"source: " + (.build_type // "none")' 2>&1 | tail -1) || true
+          echo "GitHub Pages: $answer"
+          if [ "$answer" = "source: workflow" ]; then
             echo "on=true" >> "$GITHUB_OUTPUT"
           else
             echo "on=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Nothing is published yet. Settings > Pages > Build and deployment > Source: GitHub Actions"
+            echo "::notice::Nothing is published yet (GitHub Pages: $answer). Settings > Pages > Build and deployment > Source: GitHub Actions"
           fi
 
       - uses: actions/upload-pages-artifact@v5
