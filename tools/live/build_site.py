@@ -4,8 +4,8 @@
 
 Copies map/ (the page, its data and the live files) into the folder. The copy's page asks search engines
 not to list it: the demo is not the resort's map, and should not be offered as one. Fails if a live file is
-missing or does not read as JSON. While <meta name="author"> in map/index.html is still a [placeholder], the
-page leaves "Prototype by ..." out, and this says so. Standard library only, so it runs anywhere the job runs.
+missing or does not read as JSON. While <meta name="author"> in map/index.html is empty or a [placeholder],
+the page names nobody, and this says so. Standard library only, so it runs anywhere the job runs.
 """
 import json
 import re
@@ -49,8 +49,8 @@ def main(dest):
     (dest / ".nojekyll").write_text("")               # served as it is, also from a branch
 
     if unnamed or '<meta name="author"' not in html:
-        print('note: the page leaves "Prototype by ..." out until your name is in the '
-              '<meta name="author"> line of map/index.html', file=sys.stderr)
+        print('note: the page names nobody ("Prototype by ..." needs a name in the <meta name="author"> line '
+              'of map/index.html)', file=sys.stderr)
     status = json.loads((MAP / "live/status.json").read_text(encoding="utf-8"))
     files = [f for f in dest.rglob("*") if f.is_file()]
     print(f"{dest}: {len(files)} files, {sum(f.stat().st_size for f in files) / 1e6:.1f} MB; "
