@@ -905,7 +905,8 @@ const leftEdge = () => (innerWidth > 760 ? Math.max($('panel').getBoundingClient
 function freeRect() {
   const phone = innerWidth <= 760, top = [...document.querySelectorAll('#top > *')].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
   const sheet = phone && !$('route').hidden ? $('route').getBoundingClientRect().height : $('attrib').getBoundingClientRect().height;
-  return [leftEdge() + 24, Math.max(0, ...top.map((r) => r.bottom)) + 26, innerWidth - (phone ? 24 : 84), innerHeight - sheet - 24];
+  // with room for the flags at the start and the goal, 54 px wide, above the point
+  return [leftEdge() + (phone ? 34 : 44), Math.max(0, ...top.map((r) => r.bottom)) + 34, innerWidth - (phone ? 34 : 100), innerHeight - sheet - 24];
 }
 // The view that shows all these points ([x, y, h]) in the free part of the screen, from the side one looks from now.
 const fitCam = new THREE.PerspectiveCamera();

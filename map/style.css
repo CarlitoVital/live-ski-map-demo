@@ -275,10 +275,10 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); m
 #rtOpts[open] summary small { display: none; }
 #rtOpts .seg { margin-top: 0; }
 .seg { border: 0; padding: 0; margin: 8px 0 0; display: flex; align-items: center; gap: 0; }
-.seg legend { float: left; width: 92px; padding: 0; font-size: 13.5px; color: var(--muted); }
+.seg legend { float: left; width: auto; padding: 0 9px 0 0; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .seg label { flex: 1; cursor: pointer; }
 .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.seg span { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; border: 1px solid var(--line); border-left-width: 0; font-size: 13.5px; padding: 0 4px; }
+.seg span { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; border: 1px solid var(--line); border-left-width: 0; font-size: 13px; padding: 0 3px; }
 .seg b { font-weight: inherit; }
 .seg label:first-of-type span { border-left-width: 1px; border-radius: 8px 0 0 8px; }
 .seg label:last-of-type span { border-radius: 0 8px 8px 0; }
