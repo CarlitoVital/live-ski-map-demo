@@ -24,7 +24,7 @@ The menu at the top of the map has them too. The typical day runs on the real cl
 
 ## The route planner
 
-The **Route** button plans the way on skis: the fastest, without black, or blue only, on what is open. For example, [from the slope below the Weisshorn to lunch at the Tschuggenhütte](https://carlitovital.github.io/live-ski-map-demo/?clock=11:40#from=2994,4580,3765b35118&to=4894,3651). Your own location, if you allow it, stays in your browser. Whoever is not on the mountain can show an example location: tap the round location button.
+The **Route** button plans the way on skis: the fastest, without black, or blue only, on what is open. For example, [from slope 9a to lunch at the Tschuggenhütte](https://carlitovital.github.io/live-ski-map-demo/?clock=11:40#from=3857,3734,20cb072992&to=4894,3651): quickly over some red, or a little later on blue only. Your own location, if you allow it, stays in your browser. Whoever is not on the mountain can show an example location: tap the round location button.
 
 The routes are suggestions on marked slopes, not safety advice, and their minutes are estimates.
 
