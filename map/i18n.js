@@ -1,8 +1,7 @@
-// The page's text, one file per language: lang/en.json and lang/de.json. English is the default;
-// ?lang=de, or the language button in the footer, picks German. The page's own text goes through
-// t(key), the words of the map data (kinds, card labels, categories, the generated station names)
-// through term() and placeName(); proper names stay as they are. Switching redraws the text in place,
-// and nothing is stored on the device.
+// The page's text, one file per language: lang/en.json and lang/de.json. The address says which (?lang=de),
+// else the choice made on this device, else the device's own language, else English. The page's own text goes
+// through t(key), the words of the map data (kinds, card labels, categories, the generated station names)
+// through term() and placeName(); proper names stay as they are. Switching redraws the text in place.
 //
 // A language file: {"lang": "de", "locale": "de-CH", "name": "Deutsch", "ui": {key: text},
 // "data": {English word or phrase of the data: translation}}. A text may hold {placeholders}.
@@ -11,12 +10,23 @@
 
 export const LANGS = { en: 'English', de: 'Deutsch' };
 let en = null, cur = null;
-const hooks = [];
+const hooks = [], files = {};
 
-async function get(code) {
-  const res = await fetch(new URL(`lang/${code}.json`, import.meta.url), { cache: 'no-cache' });
-  if (!res.ok) throw new Error(`lang/${code}.json: HTTP ${res.status}`);
-  return res.json();
+export function deviceLang() {
+  return (navigator.languages?.length ? navigator.languages : [navigator.language || 'en']).map((l) => l.slice(0, 2)).find((l) => LANGS[l]) || 'en';
+}
+export function pickLang() {
+  const asked = new URLSearchParams(location.search).get('lang');
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem('skimap.lang')); } catch { /* no storage in this frame */ }
+  return LANGS[asked] ? asked : LANGS[kept] ? kept : deviceLang();
+}
+
+function get(code) {                       // once per page: the app's shell and the map both ask for it
+  return files[code] ??= fetch(new URL(`lang/${code}.json`, import.meta.url), { cache: 'no-cache' }).then((res) => {
+    if (!res.ok) throw new Error(`lang/${code}.json: HTTP ${res.status}`);
+    return res.json();
+  }).catch((e) => { delete files[code]; throw e; });
 }
 export async function loadLang(code) {
   en ??= await get('en');

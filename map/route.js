@@ -6,6 +6,8 @@
 // car or funicular also down. Ski routes, freeride runs and snow parks are never part of it.
 // Coordinates as in app.js: local metres x (east), y (north), h (m a.s.l.). Times in seconds.
 
+export { wgs84ToLv95 } from './geo.js';
+
 // ------------------------------------------------------------------ the assumptions, all in one place
 export const PACE = {            // km/h on blue, red, black: averages with short stops, not top speeds
   relaxed: [12, 9, 6],
@@ -22,6 +24,7 @@ export const LIFTS = {           // v: m/s where the data has no trip time; wait
   rope_tow: { v: 2, wait: 60 },
   magic_carpet: { v: 0.7, wait: 60 },
 };
+const BOARD = 30;                // s to board, after the queue that the resort's status gives in minutes
 export const DRAG = new Set(['t-bar', 'platter', 'rope_tow']);
 const WALK = 3 / 3.6;            // m/s in ski boots
 const CLIMB = 9;                 // s for each metre of climb on foot: 400 m an hour, as on Swiss trail signs
@@ -336,6 +339,8 @@ class Heap {
   }
   get size() { return this.a.length; }
 }
+// seconds in the queue and boarding: the status's own minutes where it has them, else the type's estimate
+const queue = (L, st) => (Number.isFinite(st?.wait) ? st.wait * 60 + BOARD : L.wait);
 const toMinutes = (s) => (typeof s === 'string' && /^\d{1,2}:\d{2}$/.test(s) ? +s.split(':')[0] * 60 + +s.split(':')[1] : null);
 
 function search(net, starts, goals, opt) {
@@ -362,6 +367,7 @@ function search(net, starts, goals, opt) {
       let wait = L.wait;
       if (status) {
         const st = status(L.id, minute + t / 60, 'lift');
+        wait = queue(L, st);
         if (st.s === 'later') {                       // it opens later today: wait for it
           const at = toMinutes(st.opens);
           if (at == null) return null;
@@ -447,7 +453,7 @@ function describe(net, features, edges, from, to, opt) {
       for (let k = 0; k < L.p.length; k += 3) pts.push([L.p[k], L.p[k + 1], L.p[k + 2]]);
       if (!e.up) pts.reverse();
       let wait = L.wait;
-      if (opt.status) { const st = opt.status(L.id, opt.minute + t / 60, 'lift'), at = st.s === 'later' ? toMinutes(st.opens) : null; if (at != null) wait += Math.max(0, (at - opt.minute) * 60 - t); }
+      if (opt.status) { const st = opt.status(L.id, opt.minute + t / 60, 'lift'), at = st.s === 'later' ? toMinutes(st.opens) : null; wait = queue(L, st); if (at != null) wait += Math.max(0, (at - opt.minute) * 60 - t); }
       const end = net.nodes[e.up ? L.top : L.bottom];
       legs.push({ kind: 'lift', fi: L.fi, id: L.id, type: L.type, up: e.up, name: f.n && f.n !== f.k ? f.n : '', to: (row(f, e.up ? 'Top' : 'Bottom').split(' · ')[1] || '').trim(),
         m: L.L, wait, ride: L.ride, t: wait + L.ride, pts });
@@ -559,6 +565,26 @@ export function plan(net, features, from, to, opt = {}) {
   }
   return { routes, why: null };
 }
+// The way home: the last minute of the day at which one can set off here and still get there, with the way one
+// takes then: {minute, r, lift, closes}. lift: the one that decides, the way reaches it just before it closes.
+// minute null: there is no way any more, not even now; always: none of it closes (a walk through the village).
+// opt as for plan(), with status and minute (now).
+const NIGHT = 20 * 60;
+export function latest(net, features, from, to, opt) {
+  const starts = attach(net, from), goals = attach(net, to, true), GOAL = net.nodes.length + 1;
+  const can = (m) => { const r = search(net, starts, goals, { ...opt, minute: m }); return Number.isFinite(r.cost[GOAL]); };
+  if (!starts.length || !goals.length || !can(opt.minute)) return { minute: null, r: null };
+  let a = opt.minute, b = NIGHT;
+  if (a >= b || can(b)) return { minute: b, always: true, r: quickest(net, features, from, to, opt, starts, goals) };
+  while (b - a > 1) { const m = Math.floor((a + b) / 2); if (can(m)) a = m; else b = m; }
+  const r = quickest(net, features, from, to, { ...opt, minute: a }, starts, goals);
+  let t = 0, lift = null, closes = null, slack = Infinity;
+  for (const g of r.legs) {
+    if (g.kind === 'lift') { const c = toMinutes(opt.status(g.id, a + t / 60, 'lift').closes), s = c == null ? Infinity : c - a - t / 60; if (s < slack) { slack = s; lift = g; closes = c; } }
+    t += g.t;
+  }
+  return { minute: a, r, lift, closes };
+}
 // How long to each of many places (the restaurants) from here: [{place, t, ski: metres of blue, red, black}],
 // nearest first. places: [{ways}], ways from attach(net, at, true), kept from call to call. Where the hardest slope
 // allowed does not get there, it is the easiest way that does, with its metres of harder slopes.
@@ -586,11 +612,4 @@ export function reach(net, from, places, opt = {}) {
   const left = round(opt, places);
   if (left.length && (opt.max ?? 2) < 2) round({ ...opt, max: 2, easiest: true }, left);
   return out.sort((a, b) => a.t - b.t);
-}
-
-// ------------------------------------------------------------------ GPS to the map (swisstopo's approximation, about 1 m)
-export function wgs84ToLv95(lat, lon) {
-  const p = (lat * 3600 - 169028.66) / 10000, l = (lon * 3600 - 26782.5) / 10000;
-  return [2600072.37 + 211455.93 * l - 10938.51 * l * p - 0.36 * l * p * p - 44.54 * l ** 3,
-    1200147.07 + 308807.95 * p + 3745.25 * l * l + 76.63 * p * p - 194.56 * l * l * p + 119.79 * p ** 3];
 }

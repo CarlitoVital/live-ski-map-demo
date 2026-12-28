@@ -17,12 +17,13 @@ features.json). When the resort's feed arrives, from_resort() translates its ids
 The feed format (the contract with the resort; times are Swiss time):
   {"updated": "2026-12-21T08:42:00+01:00",
    "lifts":  [{"id": "...", "state": "open|closed|hold|later", "opens": "08:30", "closes": "16:15",
-               "note": "wind"}],
+               "note": "wind", "wait": 8}],
    "slopes": [{"id": "...", "state": "open|closed", "groomed": "2026-12-21T05:30+01:00"}],
    "trails": [{"id": "...", "state": "open|closed", "opens": "09:00", "closes": "22:00"}],
    "snow":   {"valley_cm": 50, "mountain_cm": 95, "new_24h_cm": 16}}
 A lift or slope missing from the feed is "unknown" on the map, never "open". Slopes and trails
-without hours open with the first lift and close with the last.
+without hours open with the first lift and close with the last. "wait" is optional: the minutes in the
+queue now, at an open lift. The page shows them, and the route planner uses them in place of its estimate.
 """
 import csv
 import datetime as dt
@@ -57,6 +58,12 @@ HOURS = {"cable_car": ("08:15", "16:30"), "gondola": ("08:30", "16:30"), "chair_
          "t-bar": ("09:00", "16:00"), "platter": ("09:00", "16:00"), "rope_tow": ("09:00", "16:00"),
          "magic_carpet": ("09:00", "16:00"), "funicular": ("08:00", "17:00")}
 HOURS_BY_NAME = {"Urdenbahn": ("08:45", "16:00"), "Rothorn 2": ("08:45", "16:00")}
+# Demo queues: minutes at the busiest hour, by lift, else by type; and how full each hour is (rush in the
+# morning, quiet at lunch, the way home). Made up, like the hours.
+QUEUE = {"cable_car": 8, "gondola": 6, "chair_lift": 4, "t-bar": 2, "platter": 2, "rope_tow": 1, "funicular": 3}
+QUEUE_BY_NAME = {"Rothorn 1": 14, "Urdenbahn": 12, "Weisshornbahn 1. Sektion": 11, "Weisshornbahn 2. Sektion": 9,
+                 "Hörnli-Express": 9, "Weisshorn Speed": 8, "Panoramabahn Heidbüel": 7, "Kulm": 6}
+RUSH = [(8.25, .5), (9.5, 1), (10.5, .9), (12, .45), (13, .4), (14, .7), (15.25, .8), (16.5, .4)]
 
 
 # ----------------------------------------------------------------------------- the map's objects
@@ -170,6 +177,17 @@ def iso(d):
 def lift_hours(o, closes_late=None):
     opens, closes = HOURS_BY_NAME.get(o["name"], HOURS[o["lift"]["type"]])
     return opens, closes_late or closes
+
+
+def queue(o, clock):
+    """Minutes in the queue in the demo; outside the day's hours, as at 11:00 (for a page with ?clock=)."""
+    h = clock.hour + clock.minute / 60
+    if not RUSH[0][0] <= h <= RUSH[-1][0]:
+        h = 11
+    k = next(k for k in range(1, len(RUSH)) if h <= RUSH[k][0])
+    (h0, a), (h1, b) = RUSH[k - 1], RUSH[k]
+    top = QUEUE_BY_NAME.get(o["name"], QUEUE.get(o["lift"]["type"], 0)) * (0.7 + 0.6 * rnd("queue", o["id"]))
+    return round(top * (a + (b - a) * (h - h0) / (h1 - h0)))
 
 
 def groomed(day, o):
@@ -451,6 +469,9 @@ def demo():
     for name, fn in SCENARIOS.items():
         feed = fn(objs, now)
         clock = feed["demo"]["clock"]
+        for r in feed["lifts"]:
+            if r["state"] == "open":
+                r["wait"] = queue(objs[r["id"]], now if clock is None else dt.datetime.fromisoformat(clock))
         feed = {"updated": iso(now if clock is None else dt.datetime.fromisoformat(clock) - dt.timedelta(minutes=2)),
                 **feed}
         txt = json.dumps(feed, ensure_ascii=False, separators=(",", ":"))

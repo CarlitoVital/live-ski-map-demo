@@ -2,7 +2,9 @@
 // and the search are in route.js, the position is in locate.js. All of it runs in the browser: where somebody
 // is or wants to go is never sent and never stored. A link holds the two ends, but never the live location.
 import { num, onLang, t } from './i18n.js';
-import { attach, buildNetwork, nearest, plan, pointAt, reach } from './route.js';
+import { attach, buildNetwork, distanceToNetwork, nearest, plan, pointAt, quickest, reach } from './route.js';
+import { awake, button as bigButton, go, make, onTab, phone, setFull, share, speak, store, where } from './shell.js';
+import { icon } from './today.js';
 
 const OFF_ROUTE = 80;                    // m from the route: twice in a row, and it is planned again
 const MOVED = 60;                        // m: without a route, only a real move makes a new list of restaurants
@@ -12,6 +14,8 @@ const LEVEL_LAYER = ['slope_easy', 'slope_intermediate', 'slope_difficult'];
 const HUTS = 8;                          // so many restaurants before "show all"
 const ICON = {
   lift: '<path d="M2.5 6.6l19-3.4M12 5v3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7 8.6h10A2 2 0 0 1 19 10.6v6.6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6.6a2 2 0 0 1 2-2zm.4 2.2v3.4h3.8v-3.4zm5.4 0v3.4h3.8v-3.4z" fill="currentColor" fill-rule="evenodd"/>',
+  cross: '<path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>',
+  fold: '<path d="M4 8.5l8 8 8-8" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>',
   walk: '<circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/>',
   pick: '<path d="M12 21.5s6.8-6.3 6.8-11.6a6.8 6.8 0 0 0-13.6 0c0 5.3 6.8 11.6 6.8 11.6z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9.8" r="2.4" fill="currentColor"/>',
   me: '<circle cx="12" cy="12" r="6.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.7" fill="currentColor"/>',
@@ -22,14 +26,13 @@ const svg = (name, size = 20) => {
   el.innerHTML = ICON[name];
   return el;
 };
-const make = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; };
 
 export function startPlanner(live) {
   const { ctx, objs } = live, { features, LAYERS, H } = ctx;
   const $ = (id) => document.getElementById(id), root = document.documentElement;
-  const phone = () => innerWidth <= 760;
   const S = { open: false, folded: false, from: null, to: null, max: 2, pace: 'normal', noDrag: false, now: true,
-    found: null, pick: 0, picking: null, step: -1, allHuts: false, note: '' };
+    found: null, pick: 0, picking: null, step: -1, allHuts: false, note: '',
+    choose: null, kind: null, typing: null, go: false };       // the app: which end one chooses, a list, the keyboard, being guided
   let locate = null;                     // set by locate.js
 
   // ---------------------------------------------------------------- the network, made when it is first needed
@@ -147,32 +150,38 @@ export function startPlanner(live) {
   }
   const everyPoint = (legs) => legs.flatMap(points);
   function fly() {
+    locate?.api.overview();                // the whole way now, not the dot
+    if (phone()) ctx.viewShift();          // the sheet has its height now
     const r = chosen(), pts = r ? everyPoint(r.legs) : [S.from, S.to].filter(ready).map((p) => [p.x, p.y, p.h]);
     if (pts.length) ctx.flyTo(ctx.viewFor(pts, { min: r ? 900 : 2500 }));
   }
 
   // ---------------------------------------------------------------- the panel
   function show(open, { quiet = false } = {}) {      // quiet: the caller searches itself
+    if (open && phone() && where().tab !== 'route') go('route');
     if (S.open === open) return;
     S.open = open;
     $('route').hidden = !open;
     root.classList.toggle('routing', open);
     $('routeBtn').setAttribute('aria-expanded', String(open));
-    if (!open) stopPicking();
+    if (!open) { stopPicking(); S.kind = S.typing = S.choose = null; }
     fold(false);
     ctx.viewShift(); ctx.measureUi();
     if (open) { network(); $('panel').classList.remove('open'); $('layersBtn').setAttribute('aria-expanded', 'false'); if (!quiet) search(); } else erase();
     ctx.saveState();
   }
+  // the app's button says what it brings: the map, the route again, or the end of pointing
+  function foldText() { if (phone()) $('rtFold').replaceChildren(svg(S.picking ? 'cross' : 'fold', 26), make('span', '', t(S.picking ? 'route.cancel' : S.folded ? 'app.route' : 'app.map'))); else $('rtFold').textContent = '▾'; }
   function fold(v) {
     const was = S.folded;
     S.folded = v && phone();
     $('route').classList.toggle('folded', S.folded);
     $('rtFold').setAttribute('aria-expanded', String(!S.folded));
     $('rtFold').setAttribute('aria-label', t(S.folded ? 'route.unfold' : 'route.fold'));
+    foldText();
     topLine();
     requestAnimationFrame(ctx.measureUi);
-    if (phone() && was !== S.folded && chosen() && !nav?.moved) fly();
+    if (phone() && S.open && was !== S.folded && chosen() && !nav?.moved) requestAnimationFrame(fly);
   }
   // the panel's one line: what it says when it is folded, and while following a route
   function topLine() {
@@ -185,14 +194,19 @@ export function startPlanner(live) {
   }
   function setEnd(which, place) {
     S[which] = place;
+    S.choose = S.typing = null;
+    if (which === 'to') S.kind = null;     // another start keeps the list one asked for
+    guide(false);
     if (which === 'to' && S.from?.me && locate?.fix()) S.from = placeOfMe(locate.fix());        // from where I am now
+    if (which === 'to' && !S.from && phone()) { useMe(); return; }                              // the app starts from my location
     S.step = -1; S.note = '';
     if (which === 'from' && !place?.me) nav = null;
     show(true, { quiet: true });
     search();
-    if (ready(S.from) && S.to) fly();
+    if (ready(S.from) && S.to) later(fly);
     ctx.saveState();
   }
+  const later = (fn) => (phone() ? requestAnimationFrame(() => requestAnimationFrame(fn)) : fn());      // the sheet has its height then
 
   // ---------------------------------------------------------------- search, and what it says
   function search() {
@@ -212,6 +226,8 @@ export function startPlanner(live) {
   function button(key, fn, cls = '') { const b = make('button', cls, t(key)); b.type = 'button'; b.addEventListener('click', fn); return b; }
   function render() {
     if (!S.open) return;
+    if (phone()) { renderApp(); return; }
+    $('rtApp').replaceChildren();
     for (const w of ['from', 'to']) { const el = $(w === 'from' ? 'rtFrom' : 'rtTo'); if (document.activeElement !== el || S[w]) el.value = label(S[w]); }
     $('rtSwap').disabled = !S.from && !S.to;
     $('rtMe').hidden = !!S.from;
@@ -233,13 +249,17 @@ export function startPlanner(live) {
       if (S.note) msg.textContent = S.note;
       out.push(suggestions(), ...stepList(chosen()));
       if (allOpen()) out.push(make('p', 'rt-warn', t('route.allOpen')));
-      const row2 = make('div', 'rt-row');
-      const copy = button('route.copy', () => copyLink(copy));
-      row2.append(copy, button('route.clear', () => { S.from = S.to = null; search(); $('rtFrom').focus(); ctx.saveState(); }));
-      out.push(row2);
+      out.push(endRow());
     }
     $('rtOut').replaceChildren(...out);
     topLine();
+  }
+  // copy the link, clear
+  function endRow() {
+      const row2 = make('div', 'rt-row');
+      const copy = button('route.copy', () => copyLink(copy));
+      row2.append(copy, button('route.clear', () => { S.from = S.to = null; guide(false); search(); if (!phone()) $('rtFrom').focus(); ctx.saveState(); }));
+      return row2;
   }
   function whyNot() {
     const w = S.found?.why, box = [document.createTextNode(t(`route.why.${w}`, { d: far(S.found.far || 0) }))];
@@ -338,15 +358,15 @@ export function startPlanner(live) {
     const r = chosen();
     if (!r || !S.from?.me) { topLine(); return; }
     const pts = [];
-    let t0 = 0;
+    let t0 = 0, m0 = 0;
     r.steps.forEach((s, k) => s.legs.forEach((g) => {
       const p = points(g), L = [0];
       for (let i = 1; i < p.length; i++) L.push(L[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2]));
       const wait = g.kind === 'lift' ? g.wait : 0;
-      p.forEach((q, i) => pts.push({ x: q[0], y: q[1], h: q[2], step: k, t: t0 + (i ? wait : 0) + (g.t - wait) * (L[i] / (L.at(-1) || 1)) }));
-      t0 += g.t;
+      p.forEach((q, i) => pts.push({ x: q[0], y: q[1], h: q[2], step: k, t: t0 + (i ? wait : 0) + (g.t - wait) * (L[i] / (L.at(-1) || 1)), m: m0 + L[i] }));
+      t0 += g.t; m0 += L.at(-1) || 0;
     }));
-    nav = { pts, step: 0, at: 0, off: 0, moved: false, text: '', t: r.t };
+    nav = { pts, step: 0, at: 0, m: 0, off: 0, moved: false, there: false, text: '', t: r.t };
     topLine();
   }
   // where a position is on the route: the nearest place from the last one on, a little back included
@@ -356,13 +376,14 @@ export function startPlanner(live) {
       const a = nav.pts[k - 1], b = nav.pts[k], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
       const u = l2 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2)) : 0, d = Math.hypot(x - a.x - u * dx, y - a.y - u * dy);
       const tt = a.t + u * (b.t - a.t), jump = tt < nav.at - 60 ? 60 : tt > nav.at + 600 ? 30 : 0;      // it passes here twice: rather the piece we are on
-      if (!best || d + jump < best.d + best.jump) best = { d, jump, t: tt, step: b.step };
+      if (!best || d + jump < best.d + best.jump) best = { d, jump, t: tt, step: b.step, m: a.m + u * (b.m - a.m) };
     }
     return best;
   }
   function onFix(fix) {
     if (!S.from?.me) return;
     const first = !ready(S.from);
+    if (wcAfter && first) { wcAfter = false; S.from = placeOfMe(fix); nextWc(); return; }
     if (first || !nav) {                 // no route yet, or none possible. Not at every fix: a list that is rebuilt under a finger loses the tap
       if (!first && Math.hypot(fix.x - S.from.x, fix.y - S.from.y) < MOVED) return;
       S.from = placeOfMe(fix); search();
@@ -376,16 +397,18 @@ export function startPlanner(live) {
       const tag = chosen().tags[0];
       S.from = placeOfMe(fix);
       S.note = t('route.off');
+      speak(S.note);
       search();
       const k = S.found.routes.findIndex((r) => r.tags.includes(tag));
       if (k > 0) { S.pick = k; startNav(); render(); draw(); }
       return;
     }
     nav.off = 0;
-    nav.at = p.t;
+    nav.at = p.t; nav.m = p.m;
     const next1 = nav.step !== p.step || !nav.moved;
     nav.step = p.step;
     nav.moved = nav.moved || p.t > 5;
+    if (S.go) guided(next1);
     if (!nav.moved) return;
     const r = chosen(), left = nav.t - p.t, next = r.steps[p.step + 1];
     if (left < 20) nav.text = `${t('route.arrived')}: ${label(S.to)}`;
@@ -394,6 +417,146 @@ export function startPlanner(live) {
     if (next1 && !S.folded) $('rtSteps')?.children[nav.step]?.scrollIntoView({ block: 'nearest' });        // the step one is on, in view
   }
 
+  // ---------------------------------------------------------------- the app: big tiles instead of typing
+  // Nothing to type: my location is the start, a tile picks the goal. The whole screen while one chooses, then a
+  // sheet with the suggestions under the map, then only the next step.
+  const tile = (name, text, fn, wide) => { const b = bigButton(wide ? 'wide' : '', '', fn); b.append(name.nodeType ? name : icon(name) || svg(name, 40), make('span', '', text)); return b; };
+  const back = (fn) => { const b = bigButton('plain', t('app.back'), fn); return b; };
+  let lifts = null, wcs = null;
+  const byTime = (places) => reach(network(), S.from, places, { ...options(), max: S.max });
+  function nearHuts(n) {                  // for the meeting point: the nearest restaurants, by minutes if my location is known
+    network();
+    const fix = locate?.fix();
+    if (fix) return reach(net, placeOfMe(fix), huts, options()).slice(0, n).map(({ place, t: s }) => ({ fi: place.fi, t: s }));
+    return huts.map((x) => x.fi).filter((fi, k) => huts[k].ways.some((w) => w.pi != null && features[net.pieces[w.pi].fi].sa === 'Arosa Lenzerheide')).sort((a, b) => ctx.nameOf(features[a]).localeCompare(ctx.nameOf(features[b]), 'de')).slice(0, n).map((fi) => ({ fi, t: 0 }));
+  }
+  function liftPlaces() {
+    network();
+    return lifts ??= net.lifts.filter((L) => objs.get(L.id)?.counted).map((L) => ({ fi: L.fi, id: L.id, ways: attach(net, atStation(L, 'bottom'), true) }));
+  }
+  function goTo(to) { S.max = +document.querySelector('input[name=rtMax]:checked').value; setEnd('to', to); }
+  function type(which) { S.typing = which; render(); const i = $(which === 'from' ? 'rtFrom' : 'rtTo'); i.value = ''; i.focus(); }
+  function placeRows(list, small) {
+    const ul = make('ul', 'rows');
+    for (const { place, t: s, ski } of S.allHuts ? list : list.slice(0, 6)) {
+      const f = features[place.fi], b = bigButton('', '', () => setEnd('to', placeOf(place.fi))), i = make('span', 'ico');
+      const harder = ski.map((m, k) => (k > S.max && m >= 5 ? `${far(m)} ${colour(k)}` : '')).filter(Boolean).join(', '), note = harder ? t('route.with', { what: harder }) : small(place);
+      i.append(ctx.swatch(f.l, 34));
+      b.append(i, make('b', '', ctx.nameOf(f)), make('span', 'val', time(s)));
+      if (note) b.append(make('small', harder ? 'hard' : '', note));
+      const li = make('li'); li.append(b); ul.append(li);
+    }
+    return ul;
+  }
+  function renderApp() {
+    const app = $('rtApp'), out = [], msg = $('rtMsg'), found = !!S.found?.routes.length && !S.choose && !S.typing, choosing = S.choose || (!S.from && (S.to || S.kind) ? 'from' : S.from?.me && !ready(S.from) ? 'wait' : !S.to || S.kind ? 'to' : null);
+    const panel = $('route');
+    panel.classList.toggle('typing', !!S.typing);
+    panel.dataset.end = S.typing || '';
+    if (S.go && !found) guide(false);
+    setFull(!found && !S.picking);
+    $('rtFold').hidden = !found && !S.picking;
+    msg.replaceChildren(); $('rtOut').replaceChildren(); $('rtMax').hidden = $('rtOpts').hidden = document.querySelector('.rt-note').hidden = !found && (!S.kind || choosing !== 'to');
+    $('rtStart')?.remove();
+    $('rtHead').textContent = found ? label(S.to) : '';
+    $('rtBack').hidden = !found;
+    foldText();
+    const end = (which) => { const b = bigButton('end', '', () => { S.choose = which; S.kind = null; render(); $('rtBody').scrollTop = 0; }), what = make('span'), p = S[which]; what.append(make('small', '', t(which === 'from' ? 'route.from' : 'route.to')), document.createElement('br'), make('b', '', p ? label(p) : t('route.me'))); const i = make('span', 'ico'); i.append(p?.me || !p ? icon('me') : svg('pick', 34)); i.firstChild.setAttribute('width', 34); b.append(i, what, make('i', '', t('app.change'))); return b; };
+    if (S.picking) { app.replaceChildren(); topLine(); return; }
+    if (S.typing) { app.replaceChildren(back(() => { S.typing = null; render(); })); topLine(); return; }
+    if (choosing === 'from') {
+      const tiles = make('div', 'tiles');
+      tiles.append(tile('me', t('route.me'), () => { S.choose = null; useMe(); }, true), tile('pick', t('app.onMap'), () => startPicking('from')), tile(ctx.searchIcon(), t('app.search'), () => type('from')));
+      // the position refused or not found: say why, and go on with another start
+      const bad = !S.from && locate?.problem();
+      out.push(...(bad ? [make('p', 'why', bad.text), ...(bad.example ? [bigButton('main', t('loc.example'), () => { S.from = { me: true }; locate.api.example(); })] : [])] : []),
+        make('h3', '', t('app.whereFrom')), tiles, back(() => { S.choose = null; if (!S.from) { S.kind = null; S.to = null; } render(); }));
+    } else if (choosing === 'wait') {
+      const bad = locate?.problem();
+      out.push(make('h3', '', bad ? bad.text : t('loc.wait')));
+      if (bad?.example) out.push(bigButton('main', t('loc.example'), () => locate.api.example()));
+      out.push(bigButton('plain', t('app.otherStart'), () => { S.choose = 'from'; render(); }));
+    } else if (choosing === 'to' && S.kind) {
+      const list = byTime(S.kind === 'huts' ? huts : liftPlaces().filter((x) => allOpen() || ['open', 'later'].includes(objs.get(x.id).eff.s)));
+      const small = (p) => (S.kind === 'lifts' ? live.stateText(objs.get(p.id)).filter(Boolean).slice(objs.get(p.id).eff.s === 'open' ? 1 : 0).join(' · ') : '');
+      out.push(end('from'), make('h3', '', t(S.kind === 'huts' ? 'route.huts' : 'app.lifts')));
+      if (list.length) out.push(placeRows(list, small)); else out.push(make('p', '', t('app.nothing')), ...(allOpen() ? [] : [bigButton('plain', t('route.planAll'), () => { S.now = false; $('rtNow').checked = false; render(); })]));
+      if (!S.allHuts && list.length > 6) out.push(bigButton('plain', t('route.more', { n: list.length }), () => { S.allHuts = true; render(); }));
+      out.push(back(() => { S.kind = null; S.allHuts = false; render(); }));
+    } else if (choosing === 'to') {
+      const tiles = make('div', 'tiles'), list = (kind) => () => { S.kind = kind; S.allHuts = false; if (!S.from) useMe(); else render(); $('rtBody').scrollTop = 0; }, home = live.today?.home(), meet = store.get('meet');
+      tiles.append(tile(ctx.swatch('food_mountain', 40), t('app.eat'), list('huts')), tile('home', t('home.tile'), () => (home ? goTo(home) : go('today', 'home'))),
+        tile(svg('lift', 40), t('app.lift'), list('lifts')), tile(ctx.swatch('toilets', 40), t('app.wc'), nextWc), tile('pick', t('app.onMap'), () => startPicking('to')), tile(ctx.searchIcon(), t('app.search'), () => type('to')));
+      if (meet) { const p = decodePlace(`${Math.round(meet.x)},${Math.round(meet.y)}${meet.id ? `,${meet.id}` : ''}`); if (p) tiles.prepend(tile('meet', t('meet.at', { place: label(p), time: meet.time }), () => goTo(p), true)); }
+      out.push(make('h3', '', t('app.whereTo')), tiles, end('from'), ...(S.to ? [back(() => { S.choose = null; render(); })] : []));
+    } else if (!found) {
+      out.push(end('to'), end('from'));
+      msg.append(...whyNot());
+    } else {
+      if (S.note) msg.textContent = S.note;
+      out.push(suggestions());
+      $('rtOut').replaceChildren(...stepList(chosen()), ...(allOpen() ? [make('p', 'rt-warn', t('route.allOpen'))] : []), end('to'), end('from'), endRow());
+      const start = make('div'); start.id = 'rtStart';
+      start.append(bigButton('main', t(S.from.me ? 'app.go' : 'app.goFromMe'), () => { if (S.from.me) guide(true); else { goAfter = true; useMe(); } }));
+      $('rtBody').after(start);
+      if (goAfter && ready(S.from) && S.from.me) { goAfter = false; guide(true); }
+    }
+    app.replaceChildren(...out);
+    $('rtOptsNow').textContent = [`${t('route.pace')}: ${t(`route.${S.pace}`)}`, S.noDrag && t('route.noDrag'), S.now && t('route.onlyNow')].filter(Boolean).join(' · ');
+    topLine();
+  }
+  let goAfter = false;
+  function nextWc() {
+    network();
+    wcs ??= features.map((f, fi) => ({ f, fi })).filter(({ f }) => f.l === 'toilets' && f.p).map(({ f, fi }) => ({ fi, ways: attach(net, { x: f.p[0], y: f.p[1], h: f.p[2] }, true) })).filter((x) => x.ways.length);
+    if (!ready(S.from)) { S.kind = null; wcAfter = true; useMe(); return; }
+    const best = reach(net, S.from, wcs, options())[0];
+    if (best) setEnd('to', placeOf(best.place.fi));
+  }
+  let wcAfter = false;
+
+  // ---------------------------------------------------------------- the app: guided, one step at a time
+  function guide(on) {
+    if (S.go === on) return;
+    S.go = on;
+    root.toggleAttribute('data-go', on);
+    awake(on);
+    $('rtGo').hidden = !on;
+    if (on) {
+      S.folded = false; S.step = -1;
+      locate?.api.follow(1100);
+      guided(true);
+      if (!nav) { S.go = false; root.removeAttribute('data-go'); $('rtGo').hidden = true; awake(false); return; }
+    } else if (S.open) requestAnimationFrame(() => { ctx.viewShift(); ctx.measureUi(); if (chosen()) fly(); });
+  }
+  const spoken = (s) => { const w = words(s), m = s.kind === 'lift' ? '' : far(s.m); return [s.kind === 'ski' ? (s.number ? t('route.slopeNo', { n: s.number }) : w.title) : w.title, s.kind === 'ski' ? colour(s.level) : s.kind === 'lift' ? t(`lift.${s.type}`) : '', m].filter(Boolean).join(', '); };
+  function guided(fresh) {
+    const r = chosen();
+    if (!nav || !r) return;
+    const s = r.steps[nav.step], next = r.steps[nav.step + 1], w = words(s), left = nav.t - nav.at, there = left < 20, last = nav.pts.findLast((p) => p.step === nav.step);
+    const box = $('rtGo'), nowBox = make('div', 'go-now'), out = [nowBox], title = s.kind === 'ski' && s.number ? `${t('route.slopeNo', { n: s.number })}, ${colour(s.level)}` : w.title;
+    if (there) nowBox.append(w.sign, make('b', '', t('route.arrived')), make('span', 'd', label(S.to)));
+    else {
+      nowBox.append(w.sign, make('b', '', title), make('span', 'd', s.kind === 'lift' ? w.detail : t('app.stepLeft', { m: far(Math.max(10, last.m - nav.m)) })));
+      out.push(make('p', 'go-next', next ? t('route.next', { step: spoken(next) }) : t('app.thenThere', { place: label(S.to) })), make('p', 'go-left', `${t('route.left', { time: time(left) })} · ${t('route.arrive', { time: clock(left) })}`));
+    }
+    const row3 = make('div', 'go-btns'), voice = bigButton('', t(store.get('voice') ? 'app.voiceOn' : 'app.voiceOff'), () => { store.set('voice', store.get('voice') ? null : true); guided(true); });
+    voice.setAttribute('aria-pressed', String(!!store.get('voice')));
+    row3.append(voice, bigButton('end-it', t('app.stop'), () => { guide(false); render(); }));
+    box.replaceChildren(...out, row3);
+    const h = Math.round($('route').getBoundingClientRect().height);
+    if (h) root.style.setProperty('--go-h', `${h}px`);
+    if (fresh) requestAnimationFrame(() => { ctx.viewShift(); ctx.measureUi(); });
+    if (there && !nav.there) { nav.there = true; speak(`${t('route.arrived')}: ${label(S.to)}`); } else if (fresh && !there) speak(`${spoken(s)}.${next ? ` ${t('route.next', { step: spoken(next) })}.` : ''}`);
+  }
+  onTab((tab, sub, same) => {
+    if (!phone()) return;
+    if (tab === 'route' && !sub) {
+      if (same && S.open && !S.go) { if (S.typing || S.kind || S.choose) { S.typing = S.kind = S.choose = null; render(); } else if (S.folded) fold(false); }
+      show(true);
+    } else if (!S.go) show(false);           // being guided goes on while one looks at another page
+  });
+
   // ---------------------------------------------------------------- tapping an end on the map
   const cross = make('div');
   cross.id = 'cross';
@@ -401,6 +564,7 @@ export function startPlanner(live) {
   function startPicking(which) {
     S.picking = which;
     root.classList.add('picking');
+    if (phone()) setFull(false);
     cross.style.left = `${(innerWidth + (phone() ? 0 : $('route').getBoundingClientRect().right)) / 2}px`;
     cross.style.top = `${innerHeight / 2}px`;
     render(); fold(true);
@@ -483,8 +647,9 @@ export function startPlanner(live) {
     if (fix && S.to) fly();
   }
   // no location: the start is open again
-  function lostMe() { if (S.from?.me) { S.from = null; $('rtFrom').value = ''; search(); } }
+  function lostMe() { goAfter = wcAfter = false; if (S.from?.me) { guide(false); S.from = null; $('rtFrom').value = ''; search(); } }
   $('routeBtn').addEventListener('click', () => { show(!S.open); if (S.open) { if (!S.from && !phone()) $('rtFrom').focus(); } });
+  $('rtBack').addEventListener('click', () => { guide(false); S.to = null; S.step = -1; S.note = ''; search(); ctx.saveState(); });
   $('rtClose').addEventListener('click', () => { show(false); $('routeBtn').focus(); });
   $('rtFold').addEventListener('click', () => (S.picking ? stopPicking() : fold(!S.folded)));
   $('rtLine').addEventListener('click', () => { if (S.folded) $('rtFold').click(); });
@@ -495,7 +660,9 @@ export function startPlanner(live) {
     S.from = to; S.to = from?.me ? (ready(from) ? { x: from.x, y: from.y, h: from.h } : null) : from;
     S.step = -1; S.note = ''; search(); fly(); ctx.saveState();
   });
-  const again = () => { S.step = -1; S.note = ''; search(); if (chosen()) fly(); ctx.saveState(); };
+  // the app keeps the choice for the next day on skis: a family sets "blue" once
+  const keepChoice = () => { if (phone()) store.set('route', { max: S.max, pace: S.pace, noDrag: S.noDrag }); };
+  const again = () => { keepChoice(); S.step = -1; S.note = ''; search(); if (chosen()) fly(); ctx.saveState(); };
   for (const r of document.querySelectorAll('input[name=rtMax]')) r.addEventListener('change', () => { S.max = +r.value; again(); });
   for (const r of document.querySelectorAll('input[name=rtPace]')) r.addEventListener('change', () => { S.pace = r.value; again(); });
   $('rtNoDrag').addEventListener('change', (e) => { S.noDrag = e.target.checked; again(); });
@@ -539,7 +706,7 @@ export function startPlanner(live) {
     const now = [...objs.values()].map((o) => o.eff.s[0]).join('');
     if (now === sig) return;
     sig = now;
-    if (allOpen() || !ready(S.from) || S.picking || $('route').contains(document.activeElement) && document.activeElement.matches('input[type=text]')) return;
+    if (allOpen() || !ready(S.from) || S.picking || S.typing || $('route').contains(document.activeElement) && document.activeElement.matches('input[type=text]')) return;
     if (nav?.moved) {                    // on the way: only if the rest of it is no longer possible
       const rest = chosen().steps.slice(nav.step), m = live.swissMinutes(live.simNow());
       if (rest.every((s) => s.legs.every((g) => !g.id || live.effective(objs.get(g.id), m).s === 'open'))) return;
@@ -552,10 +719,16 @@ export function startPlanner(live) {
     const k = tag ? S.found.routes.findIndex((r) => r.tags.includes(tag)) : -1;
     if (k > 0) { S.pick = k; startNav(); render(); draw(); }
   }
-  onLang(() => { fold(S.folded); if (S.open) { render(); mark(); draw(); } else { $('rtOut').replaceChildren(); $('rtMsg').textContent = ''; } });
+  onLang(() => { fold(S.folded); if (S.open) { render(); if (S.go) guided(false); mark(); draw(); } else { $('rtOut').replaceChildren(); $('rtMsg').textContent = ''; } });
   fold(false);
 
-  // ---------------------------------------------------------------- start: a link with a route opens it
+  // ---------------------------------------------------------------- start: the choice kept, or a link with a route
+  const kept = phone() && store.get('route');
+  if (kept) {
+    for (const [name, v] of [['rtMax', kept.max], ['rtPace', kept.pace]]) { const r = document.querySelector(`input[name=${name}][value="${v}"]`); if (r) r.checked = true; }
+    Object.assign(S, { max: [0, 1, 2].includes(kept.max) ? kept.max : 2, pace: ['relaxed', 'normal', 'fast'].includes(kept.pace) ? kept.pace : 'normal', noDrag: !!kept.noDrag });
+    $('rtNoDrag').checked = S.noDrag;
+  }
   const h = new URLSearchParams(ctx.startHash.slice(1));
   if (h.get('to') || h.get('from')) {
     if (/^[01]$/.test(h.get('max'))) { S.max = +h.get('max'); document.querySelector(`input[name=rtMax][value="${S.max}"]`).checked = true; }
@@ -564,12 +737,17 @@ export function startPlanner(live) {
     if (h.get('open') === '0') S.now = $('rtNow').checked = false;
     network();
     S.from = decodePlace(h.get('from')); S.to = decodePlace(h.get('to'));
-    if (S.from || S.to) { show(true); fly(); }
+    if (S.from || S.to) { show(true); later(fly); }
   }
+  if (phone() && where().tab === 'route') show(true);
 
   return {
-    onFix, lostMe, refresh, setLocate: (l) => { locate = l; }, following: () => (nav && S.from?.me ? { pts: nav.pts, at: nav.at, total: nav.t } : null),
-    api: { state: S, network, open: () => show(true), close: () => show(false), setEnd, placeOf: (fi, spot) => (network(), placeOf(fi, spot)), route: chosen, search, options, nav: () => nav,
+    onFix, lostMe, refresh, setLocate: (l) => { locate = l; }, following: () => (nav && S.from?.me && (S.go || !phone()) ? { pts: nav.pts, at: nav.at, total: nav.t } : null),
+    locSaid: () => { if (S.open && phone() && !S.picking && !S.typing && !ready(S.from)) render(); },
+    guiding: () => S.go,
+    api: { goTo, away: (fix, r) => distanceToNetwork(network(), fix.x, fix.y) > r, placeOfMe, label, decode: (s) => (network(), decodePlace(s)), time, cardPlace, guide, voice: () => { if (S.go) guided(false); },
+      quick: (from, to) => quickest(network(), features, from, to, options()), huts: nearHuts,
+      state: S, network, open: () => show(true), close: () => show(false), setEnd, placeOf: (fi, spot) => (network(), placeOf(fi, spot)), route: chosen, search, options, nav: () => nav,
       set: (o) => { Object.assign(S, o); search(); }, link: () => ctx.linkHash() },
   };
 }

@@ -75,8 +75,10 @@ export function startSky(live) {
       console.warn('weather.json', e);
     }
     if (on) update(true);
+    dispatchEvent(new Event('skimap-weather'));
   }
-  setInterval(() => { if (on && !document.hidden) loadReal(); }, RELOAD_MS);
+  let asked = false;                       // the app's first page shows the numbers without the layer
+  setInterval(() => { if ((on || asked) && !document.hidden) loadReal(); }, RELOAD_MS);
   setInterval(() => { if (on && !document.hidden) update(); }, 60e3);      // the sun moves, the hour passes
 
   // the hour on the slider: k0 is now, k the hour shown, t its time (now itself at 0)
@@ -666,6 +668,26 @@ export function startSky(live) {
   });
   document.addEventListener('visibilitychange', () => { tPrev = 0; });
 
+  // the numbers without the layer: the top, the valley and the next hours, now
+  function brief(hours = 5) {
+    const b = block();
+    if (!b) { if (!asked) { asked = true; if (!real) loadReal(); } return null; }
+    asked = true;
+    const start = Date.parse(b.start), now = live.simNow();
+    if (now > start + b.n * 3600e3) return { old: true };         // the forecast ends before now: no number is better than an old one
+    const k0 = clamp(Math.floor((now - start) / 3600e3), 0, b.n - 1), tm = { s: 0, k0, k: k0, start, now, t: now };
+    const kind = (c, h, k, ms) => {
+      const night = sunAt(ms).el < 0, fog = b.fog_top?.[k], cover = 1 - (1 - (c.low ?? 0) / 100) * (1 - (c.mid ?? 0) / 100) * (1 - 0.6 * (c.high ?? 0) / 100);
+      if ((c.precip ?? 0) >= 0.2) return h > snowFall(b, k) || (c.t != null && c.t <= 0.5) ? 'snow' : 'rain';
+      if (fog && h < fog && (c.low ?? 0) >= 60) return 'fog';
+      return cover < 0.15 || (fog && h > fog + 50 && cover < 0.5) ? (night ? 'moon' : 'sun') : cover < 0.6 && !night ? 'partly' : 'cloud';
+    };
+    const spot = (i) => { const p = b.points[i], c = at(b, i, k0, tm); return { name: p.name, h: p.h, t: c.t, wind: c.wind, gust: c.gust, sky: skyText(c, p.h, b, k0, sunAt(now).el < 0), windText: windText(c), icon: kind(c, p.h, k0, now) }; };
+    const vi = valleyOf(b), ti = topOf(b), next = [];
+    if (vi < 0 || ti < 0) return null;
+    for (let k = k0 + 1; k <= k0 + hours && k < b.n; k++) { const c = at(b, ti, k, null), ms = start + k * 3600e3; next.push({ time: hhmm(ms), t: c.t, wind: c.wind, icon: kind(c, b.points[ti].h, k, ms) }); }
+    return { valley: spot(vi), top: spot(ti), next, tomorrow: dayText(b, tm, 1, vi, ti), demo: !!demoBlock(), source: demoBlock() ? '' : sourceText(b) };
+  }
   const api = {
     state: () => ({
       on, slider, k: last.k, demo: !!demoBlock(), loaded: !!real, error: realErr,
@@ -683,5 +705,5 @@ export function startSky(live) {
   };
   // another language: the panel, the slider and the markers (with the weather off, the panel is empty)
   onLang(() => { if (on) update(true); });
-  return { useFeed: () => { last = { b: null, k: -1, s: -1 }; sitesOf = null; update(true); }, setOn, api };
+  return { brief, useFeed: () => { last = { b: null, k: -1, s: -1 }; sitesOf = null; update(true); }, setOn, api };
 }

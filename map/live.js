@@ -3,6 +3,7 @@
 // by tools/live/update_live.py, and asks for new status every 60 s while the page is visible.
 // app.js hands over what it needs in ctx. The text is in lang/<code>.json (i18n.js).
 import { t, onLang, num, swissDate } from './i18n.js';
+import { keepOffline, store } from './shell.js';
 
 const RESORT = 'Arosa Lenzerheide';
 const LIFT_L = new Set(['lift_cable_car', 'lift_gondola', 'lift_chair', 'lift_drag', 'lift_carpet', 'lift_funicular']);
@@ -45,7 +46,7 @@ export function parseClock(s) {
 export async function startLive(ctx) {
   const { features, on } = ctx;
   const $ = (id) => document.getElementById(id);
-  let anim = null, snow = null, sky = null, planner = null;          // the parts that move, the snow, the weather, the routes (below)
+  let live = null, anim = null, snow = null, sky = null, planner = null;          // the parts that move, the snow, the weather, the routes (below)
   const stats = { unmatched: 0, applied: 0 };
   ctx.aboutSources?.push({ what: 'lift and slope status, opening hours', data: 'a demo feed made for this prototype (live/status.json), not the real status', licence: 'made up for the demo' });   // translated as data (term)
 
@@ -143,7 +144,7 @@ export async function startLive(ctx) {
       if (!feed) useFeed(null); else apply(false);
     }
   }
-  setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
+  setInterval(() => { if (!document.hidden && (!store.get('saver') || Date.now() - fetchedAt > 3 * POLL_MS)) load(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - fetchedAt > POLL_MS) load(); });
   setInterval(() => { if (!document.hidden) apply(false); }, 20e3);   // opening hours pass with the clock
 
@@ -165,7 +166,7 @@ export async function startLive(ctx) {
       if (t < o1) return { ...base, s: 'closed', before: true, opens: r.opens || hhmm(dayOpen) };
       if (t >= c1) return { ...base, s: 'closed', after: true };
     }
-    return { ...base, s };
+    return { ...base, s, wait: s === 'open' && o.kind === 'lift' && r.wait >= 0 ? r.wait : null };
   }
   const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const styleOf = (o) => {
@@ -192,6 +193,7 @@ export async function startLive(ctx) {
     stats.applied++;
     summary(now);
     planner?.refresh();
+    live?.today?.refresh();
     if (sig === lastSig && !force) return;
     lastSig = sig;
     for (const id of statusLayers) ctx.restyle(id, (fi) => (objOf[fi] ? styleOf(objOf[fi]) : settings.status ? 'grey' : 'normal'));
@@ -281,7 +283,7 @@ export async function startLive(ctx) {
     const q = new URLSearchParams(location.search);   // keeps ?lang=de; the scenario brings its own clock
     q.delete('clock');
     if (name) q.set('demo', name); else q.delete('demo');
-    try { history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`); } catch { /* a sandboxed frame */ }
+    try { history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`); } catch { /* a sandboxed frame */ }
     await load(name);
   });
   $('onlyOpen').addEventListener('click', () => {
@@ -293,6 +295,7 @@ export async function startLive(ctx) {
   // ---------------------------------------------------------------- the card of a lift or slope
   // a feed's note ("wind"), in the page's language where the language file knows it
   const note = (e) => (e.note ? t(`note.${e.note}`, null, e.note) : '');
+  const queue = (e) => (Number.isFinite(e.wait) ? t(e.wait < 1 ? 'card.noQueue' : 'card.queue', { n: Math.round(e.wait) }) : '');
   function stateText(o) {
     const e = o.eff, s = e.s;
     if (s === 'unknown') {
@@ -301,7 +304,7 @@ export async function startLive(ctx) {
     if (s === 'later') return [e.opens ? t('state.opensAt', { time: e.opens }) : LABEL('later'), note(e) || (e.closes ? t('card.until', { time: e.closes }) : '')];
     if (s === 'closed' && e.after) return [t('state.closedToday'), e.opens && o.kind === 'lift' ? t('card.opensTomorrow', { time: e.opens }) : ''];
     if (s === 'closed' && e.before) return [LABEL('closed'), e.opens ? t('card.opensAt', { time: e.opens }) : ''];
-    if (s === 'open' && o.kind === 'lift') return [LABEL('open'), e.opens && e.closes ? `${e.opens}–${e.closes}` : ''];
+    if (s === 'open' && o.kind === 'lift') return [LABEL('open'), [e.opens && e.closes ? `${e.opens}–${e.closes}` : '', queue(e)].filter(Boolean).join(' · ')];
     return [LABEL(s), note(e)];
   }
   function cardStatus(fi) {
@@ -367,6 +370,7 @@ export async function startLive(ctx) {
         b.setAttribute('aria-label', `${rowName(o)}, ${rowKind(o)}: ${head}${detail ? `, ${detail}` : ''}. ${t('list.show')}`);
         b.addEventListener('click', () => {
           $('list').close();
+          ctx.go('map');
           const fi = o.feats[0];
           if (!on[features[fi].l]) { ctx.setLayer(features[fi].l, true); ctx.syncLegend(); }
           ctx.select(fi);
@@ -475,7 +479,7 @@ export async function startLive(ctx) {
       return out;
     },
   };
-  const live = { ctx, objs, objOf, settings, simNow, feed: () => feed, effective, api, swissMinutes, swissHM };
+  live = { ctx, objs, objOf, settings, simNow, feed: () => feed, effective, api, swissMinutes, swissHM, stateText, day: () => ({ open: dayOpen, close: dayClose }), sky: () => sky, today: null };
   try { anim = (await import('./anim.js')).startAnim(live); } catch (e) { console.error('animation', e); }
   try { snow = (await import('./snow.js')).startSnow(live); } catch (e) { console.error('snow', e); }
   try { sky = (await import('./sky.js')).startSky(live); } catch (e) { console.error('weather', e); }
@@ -495,6 +499,9 @@ export async function startLive(ctx) {
     const locate = L.startLocate(live, planner);
     planner.setLocate(locate);
     api.planner = planner.api; api.locate = locate.api;
+    live.today = (await import('./today.js')).startToday(live, planner, locate);
+    api.today = live.today.api;
+    if (ctx.phone()) keepOffline();
   } catch (e) { console.error('route planner', e); }
   return api;
 }

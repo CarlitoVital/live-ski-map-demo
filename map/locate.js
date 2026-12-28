@@ -19,7 +19,8 @@ export function startLocate(live, planner) {
     shownMsg = key ? { key, vars, example, keep } : null;
     msg.replaceChildren();
     msg.hidden = !key;
-    if (!key) { ctx.measureUi(); return; }
+    msg.classList.toggle('quiet', /^loc\.exampleO|^loc\.exampleR/.test(key || ''));        // only a label: the app shows it small
+    if (!key) { ctx.measureUi(); planner.locSaid(); return; }
     const p = document.createElement('p');
     p.textContent = t(key, vars);
     msg.append(p);
@@ -28,6 +29,7 @@ export function startLocate(live, planner) {
     x.className = 'loc-x'; x.setAttribute('aria-label', t('loc.close'));
     msg.append(x);
     ctx.measureUi();
+    planner.locSaid();
   }
   function button(text, fn) { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', fn); return b; }
 
@@ -80,11 +82,12 @@ export function startLocate(live, planner) {
     else if (shownMsg) say(null);
     if (S.follow) { const v = ctx.view(); ctx.flyTo({ x: fix.x, y: fix.y, d: old ? v.d : Math.min(v.d, 3200) }, old ? 700 : 1400); }
     planner.onFix(fix);
+    live.today?.onFix(fix);
     buttonState();
   }
   function onPosition(p) {
     const c = p.coords, [E, N] = wgs84ToLv95(c.latitude, c.longitude);
-    take({ x: E - F.origin[0], y: N - F.origin[1], acc: c.accuracy || 0, heading: Number.isFinite(c.heading) ? c.heading : null, speed: c.speed || 0, time: p.timestamp || Date.now() });
+    take({ x: E - F.origin[0], y: N - F.origin[1], acc: c.accuracy || 0, heading: Number.isFinite(c.heading) ? c.heading : null, speed: c.speed || 0, time: p.timestamp || Date.now(), lat: c.latitude, lon: c.longitude });
   }
   // Refused: off again. Not found, or late: in a gondola or between walls that is normal, so the watch goes on and
   // the dot stays where it was; only without any position yet does it say so.
@@ -113,13 +116,14 @@ export function startLocate(live, planner) {
   function buttonState() {
     btn.setAttribute('aria-pressed', String(S.on));
     btn.classList.toggle('follow', S.on && S.follow);
-    const key = S.on && S.follow ? 'loc.off' : 'loc.btn';
+    const key = S.on && S.follow && !planner.guiding() ? 'loc.off' : 'loc.btn';
     btn.title = t(key); btn.setAttribute('aria-label', t(key));
   }
   // off: on. On, but the map was moved away: back to the dot. On and in the middle: off
   btn.addEventListener('click', () => {
     if (!S.on) start();
-    else if (S.fix && !S.follow) { S.follow = true; ctx.flyTo({ x: S.fix.x, y: S.fix.y, d: Math.min(ctx.view().d, 3200) }); buttonState(); } else { stop(); planner.lostMe(); }
+    // (while one is guided it only brings the map back)
+    else if (S.fix && (!S.follow || planner.guiding())) { S.follow = true; ctx.flyTo({ x: S.fix.x, y: S.fix.y, d: Math.min(ctx.view().d, 3200) }); buttonState(); } else { stop(); planner.lostMe(); }
   });
   ctx.controls.addEventListener('start', () => { if (S.follow && S.fix) { S.follow = false; buttonState(); } });      // moved by hand
 
@@ -145,5 +149,10 @@ export function startLocate(live, planner) {
   }
   onLang(() => { buttonState(); if (shownMsg) say(shownMsg.key, shownMsg.vars, shownMsg); });
   buttonState();
-  return { start, stop, fix: () => S.fix, api: { state: S, example: startExample, stop, message: () => (msg.hidden ? '' : msg.textContent) } };
+  // the app: near the ground and on the dot while one is guided
+  function follow(d) { S.follow = true; buttonState(); if (S.fix) ctx.flyTo({ x: S.fix.x, y: S.fix.y, d }); }
+  const overview = () => { if (S.follow) { S.follow = false; buttonState(); } };
+  // why there is no position, for the route planner's page: {text, example: may one be offered}
+  const problem = () => (shownMsg && !S.fix && shownMsg.key !== 'loc.wait' ? { text: t(shownMsg.key, shownMsg.vars), example: shownMsg.example && !!live.feed()?.demo } : null);
+  return { start, stop, problem, fix: () => S.fix, api: { state: S, example: startExample, follow, overview, stop, message: () => (msg.hidden ? '' : msg.textContent) } };
 }

@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "Skikarte Arosa Lenzerheide, inoffizielle Demo",
+  "short_name": "Skikarte",
+  "description": "Inoffizielle Karte aus offenen Daten: Pisten, Lifte, Routen, Heimweg und Notfall. Der Status ist eine Demo.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#EDF2F7",
+  "theme_color": "#EDF2F7",
+  "categories": ["sports", "travel", "navigation"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Notfall", "url": "./#tab=sos" },
+    { "name": "Route", "url": "./#tab=route" }
+  ]
+}

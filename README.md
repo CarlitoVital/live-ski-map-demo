@@ -22,6 +22,12 @@ The menu at the top of the map has them too. The typical day runs on the real cl
 | Spring | <https://carlitovital.github.io/live-ski-map-demo/?demo=spring> |
 | Evening | <https://carlitovital.github.io/live-ski-map-demo/?demo=evening> |
 
+## The app on the phone
+
+Open [the demo](https://carlitovital.github.io/live-ski-map-demo/) on a phone: there it is an app, with four big tabs and buttons made for gloves. In the browser's menu, "Add to Home screen" gives it its own icon, and once loaded it also starts without a network. It shows the open lifts and the queues (made up here), when to set off for home at the latest, and an emergency page. **The emergency numbers are real:** 144, 1414 and 112 call for help.
+
+The phone keeps your settings, your home, marked lifts, a meeting point and the day's sums, but no position. Settings > "Delete all of it" removes everything.
+
 ## The route planner
 
 The **Route** button plans the way on skis: the fastest, without black, or blue only, on what is open. For example, [from slope 9a to lunch at the Tschuggenhütte](https://carlitovital.github.io/live-ski-map-demo/?clock=11:40#from=3857,3734,20cb072992&to=4894,3651): quickly over some red, or a little later on blue only. Your own location, if you allow it, stays in your browser. Whoever is not on the mountain can show an example location: tap the round location button.
@@ -30,7 +36,7 @@ The routes are suggestions on marked slopes, not safety advice, and their minute
 
 ## How it works
 
-- `map/` is the whole page, as static files, with three.js included. No cookies, no tracking, no requests to other sites.
+- `map/` is the whole page, as static files, with three.js included. No cookies, no tracking, no requests to other sites. `build_site.py` stamps a version into `sw.js`, so that a phone takes a new version whole.
 - `.github/workflows/live-map.yml` runs the job every 10 minutes and publishes the page on GitHub Pages. `update_live.py demo` writes the demo status, `weather` the MeteoSwiss forecast, stations and radar, and `snow`, once a day, the snow cover seen by the satellite and the snow line from the stations.
 - A source that fails leaves its last file in place, and the page shows how old it is.
 - GitHub stops the schedule of a public repository after 60 days without a commit. Actions > Live map > Enable workflow starts it again.

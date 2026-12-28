@@ -94,7 +94,7 @@ button { cursor: pointer; }
 .row .cnt { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .row.off .sw, .row.off .lab { opacity: .45; }
 input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; flex: none; }
-#layersBtn, .only-sheet { display: none; }
+#layersBtn, .only-sheet, .app-only, .page, #bar, #toast { display: none; }   /* the app's parts: app.css, on a phone */
 
 /* view buttons */
 #tools { position: fixed; z-index: 9; right: max(16px, env(safe-area-inset-right)); top: 96px; display: flex; flex-direction: column;
@@ -189,6 +189,7 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); m
 #listBody li button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; text-align: left; border: 0;
   background: none; padding: 7px 8px; border-radius: 8px; min-height: 44px; align-items: center; }
 #listBody li button:hover { background: var(--hover); }
+#listBody .pill { justify-self: end; }
 .l-name { font-weight: 600; overflow-wrap: anywhere; }
 .l-kind, .l-detail { color: var(--muted); font-size: 13px; }
 .l-detail { text-align: right; }
@@ -335,6 +336,14 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); m
   background: linear-gradient(#B3261E, #B3261E) center / 34px 3px no-repeat, linear-gradient(#B3261E, #B3261E) center / 3px 34px no-repeat; }
 .picking #map:focus-visible ~ #cross { display: block; }
 
+/* a tablet: bigger buttons for fingers */
+@media (pointer: coarse) {
+  #tools button { width: 56px; height: 56px; }
+  .all button, .live-actions button, #scenario { min-height: 44px; }
+  .row, .grp-head label, .rt-huts button, .rt-step, #listBody li button, .combo li, #results li { min-height: 56px; }
+  .list-tabs button, .card-actions button, .card-actions a, .seg span, .rt-row button, .rt-wide, #aboutBtn, #langBtn { min-height: 48px; }
+}
+
 /* the live location */
 #locate[aria-pressed=true] { color: #1A73E8; }
 #locate.follow { background: #1A73E8; color: #fff; }
@@ -351,35 +360,6 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); m
 @media (max-width: 1250px) and (min-width: 761px) { .brand { display: none; } }
 @media (max-width: 940px) and (min-width: 761px) { #liveBar { flex-basis: 300px; } }
 
-/* narrow screens: the legend becomes a sheet */
-@media (max-width: 760px) {
-  .brand { display: none; }
-  .search { flex: 1 1 0; }
-  #routeBtn { padding: 0 12px; }
-  #routeBtn span { display: none; }
-  #tools { top: auto; bottom: calc(var(--foot-h, 43px) + 21px); }   /* above the footer, which wraps on a phone */
-  #layersBtn { display: block; position: fixed; z-index: 9; left: max(16px, env(safe-area-inset-left)); bottom: calc(var(--foot-h, 43px) + 9px); height: 46px;
-    padding: 0 18px; border: 0; border-radius: 23px; background: var(--panel); box-shadow: var(--shadow); font-weight: 700; }
-  #panel { display: none; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70%; border-radius: 14px 14px 0 0; z-index: 12;
-    padding-bottom: env(safe-area-inset-bottom); }
-  #panel.open { display: flex; }
-  .only-sheet { display: block; width: 40px; font-size: 20px !important; }
-  #card { left: 12px; right: 12px; width: auto; bottom: calc(var(--foot-h, 43px) + 9px); max-height: 55%; }
-  #attrib span:nth-child(2) { display: none; }
-  #liveBar { flex: 1 1 100%; margin-right: 0; padding: 6px 10px; font-size: 12.5px; gap: 3px; }
-  .live-actions button { min-height: 32px; padding: 4px 8px; font-size: 12.5px; }
-  .wx-bar { left: max(12px, env(safe-area-inset-left)); right: 74px; bottom: calc(var(--foot-h, 43px) + 63px); width: auto; transform: none; padding: 5px 10px; font-size: 12.5px; }
-  .wx-bar output { min-width: 0; }
-  .wx-bar small { display: none; }
-  #route { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 56%; border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom); }
-  #route.folded #rtBody { display: none; }
-  #route.folded #rtFold { transform: scaleY(-1); }
-  .routing #layersBtn, .routing #tools > :not(#locate), .routing #liveBar, .routing .wx-bar { display: none; }
-  .routing #tools { bottom: calc(56% + 12px); }
-  .routing:has(#route.folded) #tools { bottom: 92px; }
-  .routing #card { bottom: 84px; }
-  #locMsg { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 56px); }
-}
 @media (prefers-reduced-motion: reduce) { #loading, #loadBar { transition: none; } }
 /* Browsers without light-dark() (Safari before 17.5, Chrome before 123, Firefox before 120) get the light
    theme: their custom properties would otherwise hold a value they cannot use, and the panels lose their

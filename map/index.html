@@ -5,8 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Arosa Lenzerheide 3D map</title>
 <meta name="author" content="">
+<meta name="patrol" content="">
 <meta name="description" content="Unofficial 3D map of the Arosa Lenzerheide ski area from open data: slopes, lifts, restaurants, public transport and services, each layer switchable, with a live demo of lift and slope status, moving lifts and skiers, snow cover and weather.">
+<meta name="theme-color" content="#EDF2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B151D" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="app.css">
 <script type="importmap">{"imports": {"three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/"}}</script>
 </head>
 <body>
@@ -14,6 +22,11 @@
 <div id="pois" aria-live="off"></div>
 <div id="tip" hidden></div>
 
+<div id="strip" class="app-only">
+  <button type="button" id="stripBtn"><b id="stripText"></b><small id="stripMore"></small></button>
+  <button type="button" id="findBtn" data-t-attr="aria-label:search.label" aria-label="Search the map"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15.5 15.5l5.5 5.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></button>
+  <button type="button" id="layersBig"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 3l9 4.8-9 4.8-9-4.8z" fill="currentColor"/><path d="M4.4 12L12 16l7.6-4M4.4 16.2l7.6 4 7.6-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="layers.btn">Layers</span></button>
+</div>
 <header id="top">
   <div class="brand">
     <h1>Arosa Lenzerheide</h1>
@@ -56,12 +69,15 @@
 
 <section id="route" data-t-attr="aria-label:route.title" aria-label="Route planner" hidden>
   <div class="route-head">
-    <h2 data-t="route.title">Route planner</h2>
+    <button type="button" id="rtBack" class="app-only" data-t-attr="aria-label:app.back" aria-label="Back"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M14.5 4.5L7 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <h2 id="rtHead" data-t="route.title">Route planner</h2>
     <p id="rtLine" hidden></p>
     <button type="button" id="rtFold" class="only-sheet" aria-controls="rtBody" aria-expanded="true">▾</button>
     <button type="button" id="rtClose" data-t-attr="aria-label:route.close" aria-label="Close the route planner">×</button>
   </div>
+  <div id="rtGo" class="app-only" hidden></div>
   <div id="rtBody">
+    <div id="rtApp" class="app-only"></div>
     <div class="rt-ends">
       <div class="combo"><label for="rtFrom" data-t="route.from">From</label><input id="rtFrom" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rtFromList" autocomplete="off" spellcheck="false" data-t-attr="placeholder:route.fromHint" placeholder="Slope, lift or hut"><ul id="rtFromList" role="listbox" data-t-attr="aria-label:route.from" aria-label="From" hidden></ul></div>
       <button type="button" class="rt-pick" id="rtFromPick" data-t-attr="title:route.pickFrom;aria-label:route.pickFrom" title="Tap the start on the map" aria-label="Tap the start on the map"></button>
@@ -108,15 +124,68 @@
   <h3 id="cardTitle"></h3>
   <div id="cardStatus" hidden></div>
   <dl id="cardRows"></dl>
+  <div id="cardAlso" class="app-only" hidden></div>
   <div class="card-actions" id="cardRoute" hidden>
     <button type="button" id="cardFrom" data-t="route.fromHere">Route from here</button>
     <button type="button" id="cardTo" data-t="route.toHere">Route to here</button>
   </div>
   <div class="card-actions">
+    <button type="button" id="cardMark" class="app-only" aria-pressed="false" hidden></button>
     <a id="cardLink" target="_blank" rel="noopener noreferrer" hidden data-t="card.website">Website</a>
     <button type="button" id="cardZoom" data-t="card.zoom">Zoom to</button>
   </div>
 </section>
+
+<!-- the app on a phone (shell.js, today.js, app.css); a wide screen shows none of it -->
+<main id="today" class="page" aria-labelledby="todayTitle">
+  <button type="button" id="heroMap" data-t-attr="aria-label:app.openMap" aria-label="Open the map"></button>
+  <div class="hero"><div id="heroName"><h1 id="todayTitle">Arosa Lenzerheide</h1><p data-t="brand.sub">Unofficial 3D map from open data</p></div></div>
+  <div class="stack">
+    <strong id="tdDemo" class="demo-tag" data-t="live.demo" hidden>Demo, not the real status</strong>
+    <div class="trio">
+      <button type="button" id="tdLifts"><b>–</b><span data-t="today.lifts">lifts open</span></button>
+      <button type="button" id="tdTemp"><b>–</b><span data-t="today.top">at the top</span></button>
+      <button type="button" id="tdHome"><b>–</b><span data-t="today.home">latest way home</span></button>
+    </div>
+    <p id="tdState" data-t="load.start">Loading the map…</p>
+    <div id="tdMeet"></div>
+    <section id="tdWay"></section>
+    <section id="tdQueues"></section>
+    <section id="tdWeather"></section>
+    <div class="tiles" id="tdTiles"></div>
+    <p class="fine" data-t="foot.data">Data: © swisstopo · © OpenStreetMap contributors (ODbL) via OpenSkiMap and Overture Maps · Overture Maps Foundation · BAV · opentransportdata.swiss · BAFU · MeteoSwiss · Copernicus Sentinel-2</p>
+  </div>
+</main>
+<section id="sos" class="page" aria-labelledby="sosTitle" hidden>
+  <h1 id="sosTitle" data-t="sos.title">Emergency</h1>
+  <a class="call" href="tel:144"><svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path d="M6.4 2.9l3.2.7 1.3 4.2-2.1 1.8a13.6 13.6 0 0 0 5.6 5.6l1.8-2.1 4.2 1.3.7 3.2a2.1 2.1 0 0 1-2.1 2.5A16.6 16.6 0 0 1 3.9 5 2.1 2.1 0 0 1 6.4 2.9z" fill="currentColor"/></svg><span><b data-t="sos.call">Call 144</b><small data-t="sos.144">Ambulance, in all of Switzerland</small></span></a>
+  <div class="calls">
+    <a class="call rega" href="tel:1414"><span><b>1414</b><small data-t="sos.1414">Rega: danger to life, avalanche</small></span></a>
+    <a class="call rega" href="tel:112"><span><b>112</b><small data-t="sos.112">works on any network</small></span></a>
+  </div>
+  <h2 data-t="sos.here">Where I am</h2>
+  <div id="sosPlace" aria-live="polite"></div>
+  <p class="patrol" data-t="sos.patrol">The piste rescue's number is on your ski pass.</p>
+  <h2 data-t="sos.what">What to do</h2>
+  <ol class="do">
+    <li><b data-t="sos.do1">Secure</b> <span data-t="sos.do1t">Put crossed skis into the snow, about 10 m above.</span></li>
+    <li><b data-t="sos.do2">Help</b> <span data-t="sos.do2t">Speak to the person, check the breathing, press on heavy bleeding.</span></li>
+    <li><b data-t="sos.do3">Call</b> <span data-t="sos.do3t">Where? What happened? How many are hurt? Weather, view and wind?</span></li>
+    <li><b data-t="sos.do4">Keep warm</b> <span data-t="sos.do4t">Cover the person, shield them from the wind, don't leave them alone.</span></li>
+  </ol>
+</section>
+<section id="sub" class="page" aria-labelledby="subTitle" hidden>
+  <div class="sub-head"><button type="button" id="subBack"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M14.5 4.5L7 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="app.back">Back</span></button></div>
+  <h1 id="subTitle" tabindex="-1"></h1>
+  <div id="subBody"></div>
+</section>
+<div id="toast" role="status" hidden></div>
+<nav id="bar" data-t-attr="aria-label:app.nav" aria-label="Main menu">
+  <button type="button" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.8 20L8.6 9.4l3.9 5.8 2.5-3.3L22.2 20z" fill="currentColor"/><circle cx="17.4" cy="6" r="3.1" fill="currentColor"/></svg><span data-t="app.today">Today</span></button>
+  <button type="button" data-tab="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.4L9 4l6 2.4L21 4v13.6L15 20l-6-2.4L3 20zM9 4v13.6M15 6.4V20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg><span data-t="app.map">Map</span></button>
+  <button type="button" data-tab="route"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18.5" r="2.9" fill="currentColor"/><path d="M8.6 18.5h6.2a3.4 3.4 0 0 0 0-6.8H9.4a3.4 3.4 0 0 1 0-6.8h4.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M13.2 1l6 3.9-6 3.9z" fill="currentColor"/></svg><span data-t="app.route">Route</span></button>
+  <button type="button" data-tab="sos" class="is-sos"><b aria-hidden="true">SOS</b><span data-t="app.sos">Emergency</span></button>
+</nav>
 
 <footer id="attrib">
   <span data-t="foot.unofficial" data-t-unnamed="foot.unofficialUnnamed">Unofficial map, not the resort's own.</span>
@@ -155,6 +224,7 @@
   <noscript>This map needs JavaScript. <span lang="de">Diese Karte braucht JavaScript.</span></noscript>
 </div>
 
+<script type="module" src="shell.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

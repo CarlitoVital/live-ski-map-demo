@@ -7,7 +7,8 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { iconSprite, iconSvg } from './icons.js';
-import { loadLang, setLang, onLang, applyDom, t, term, exact, placeName, num, lang, LANGS } from './i18n.js';
+import { loadLang, setLang, onLang, applyDom, t, term, exact, placeName, num, lang, pickLang, deviceLang, LANGS } from './i18n.js';
+import { covered, go, make, onTab, phone, store } from './shell.js';
 
 {
 const $ = (id) => document.getElementById(id);
@@ -18,11 +19,10 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 const lite = params.has('lite') || (coarse && Math.min(screen.width, screen.height) < 820);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const DEG = Math.PI / 180;
-// the language: English, or ?lang=de; the text loads with the data (i18n.js)
 // "Prototype by ...", from <meta name="author">; while that is empty or a [placeholder], the page names nobody
 const author = document.querySelector('meta[name="author"]')?.content.trim() || '';
 if (!author || /^\[.*\]$/.test(author)) for (const el of document.querySelectorAll('[data-t-unnamed]')) el.dataset.t = el.dataset.tUnnamed;
-const langP = loadLang(params.get('lang'));
+const langP = loadLang(pickLang());
 let langReady = false;
 langP.then(() => { langReady = true; applyDom(document, { author }); document.title = t('page.title'); }, () => {});
 
@@ -74,9 +74,11 @@ try {
 } catch (e) {
   await langP.catch(() => {});
   $('loadText').textContent = langReady ? t('load.webgl') : 'This map needs WebGL, which this browser or device does not offer.';
+  dispatchEvent(new Event('skimap-failed'));
   throw e;
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2));
+const pixels = () => Math.min(devicePixelRatio, store.get('saver') ? 1 : lite ? 1.5 : 2);      // fewer when the battery should last
+renderer.setPixelRatio(pixels());
 renderer.setSize(innerWidth, innerHeight);
 renderer.setClearColor(0x000000, 0);
 $('map').appendChild(renderer.domElement);
@@ -96,6 +98,7 @@ renderer.domElement.addEventListener('pointerdown', () => { if (document.activeE
 function loadFailed(e) {
   $('loadText').textContent = langReady ? t('load.failed', { error: e.message }) : `The map's data could not be loaded (${e.message}). Reload the page to try again.`;
   $('loadBar').style.width = '0';
+  dispatchEvent(new Event('skimap-failed'));
   throw e;
 }
 const [F, terrainBytes] = await Promise.all([
@@ -594,7 +597,7 @@ function removeMarkers(tag) {
 }
 const v3 = new THREE.Vector3();
 let selected = -1;
-const uiBlocks = ['panel', 'route', 'tools', 'card', 'layersBtn', 'attrib', 'locMsg'].map($).concat([...document.querySelectorAll('#top > *')]);
+const uiBlocks = ['panel', 'route', 'tools', 'card', 'layersBtn', 'attrib', 'locMsg', 'strip', 'bar', 'toast', 'heroName'].map($).concat([...document.querySelectorAll('#top > *')]);
 let uiRects = [];
 function measureUi() {
   uiRects = uiBlocks.map((el) => el.getBoundingClientRect()).filter((r) => r.width)   // hidden ones have no size
@@ -644,8 +647,10 @@ function gridFree(b) {
 const pm = new THREE.Matrix4();
 // the selected feature's icon always shows; markers of no feature (fi -1) are not 'selected' when nothing is
 const isSel = (p) => selected >= 0 && p.fi === selected;
+let poiRun = 0;
 function updatePois() {
   const t0 = performance.now();
+  poiRun++;
   const W = innerWidth, Hh = innerHeight;
   const c = camera.position;
   const e = pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
@@ -660,7 +665,7 @@ function updatePois() {
     const nx = (e[0] * p.wx + e[4] * p.wy + e[8] * p.wz + e[12]) / w;
     const ny = (e[1] * p.wx + e[5] * p.wy + e[9] * p.wz + e[13]) / w;
     if (nx < -1.05 || nx > 1.05 || ny < -1.05 || ny > 1.05) { hidePoi(p); continue; }
-    p.sx = (nx + 1) / 2 * W; p.sy = (1 - ny) / 2 * Hh; p.dist = dist;
+    p.sx = (nx + 1) / 2 * W; p.sy = (1 - ny) / 2 * Hh; p.dist = dist; p.seen = poiRun;
     cands.push(p);
   }
   cands.sort((a, b) => isSel(b) - isSel(a) || b.prio - a.prio);
@@ -729,7 +734,7 @@ function pickPoi(sx, sy, pad) {
   return best;
 }
 const pvm = new THREE.Matrix4();
-function pickLine(sx, sy, maxPx) {
+function pickLine(sx, sy, maxPx, each = null) {      // each(fi, px): every line within maxPx
   pvm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   const e = pvm.elements, W = innerWidth, Hh = innerHeight;
   const ground = groundAt(sx, sy);
@@ -751,9 +756,9 @@ function pickLine(sx, sy, maxPx) {
       const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy;
       const t = L2 > 0 ? clamp(((sx - x1) * dx + (sy - y1) * dy) / L2, 0, 1) : 0;
       const d = Math.hypot(sx - x1 - t * dx, sy - y1 - t * dy);
-      if (d < bestD) {
+      if (d < (each ? maxPx : bestD)) {
         const wx = P[o] + t * (P[o + 3] - P[o]), wy = P[o + 1] + t * (P[o + 4] - P[o + 1]), wz = P[o + 2] + t * (P[o + 5] - P[o + 2]);
-        if (Math.hypot(wx - c.x, wy - c.y, wz - c.z) <= limit) { bestD = d; best = L.feat[s]; }
+        if (Math.hypot(wx - c.x, wy - c.y, wz - c.z) <= limit) { each?.(L.feat[s], d); if (d < bestD) { bestD = d; best = L.feat[s]; } }
       }
     }
   }
@@ -834,8 +839,11 @@ function select(fi) {
   const link = $('cardLink');
   if (f.w && /^https?:\/\//.test(f.w)) { link.href = f.w; link.hidden = false; } else { link.hidden = true; link.removeAttribute('href'); }
   $('cardZoom').hidden = false;
+  $('cardAlso').hidden = true;
   $('card').hidden = false;
+  $('card').scrollTop = 0;
   dirty = true;
+  if (phone()) requestAnimationFrame(reveal);
   saveState();
 }
 function showPointCard(g) {
@@ -854,6 +862,7 @@ function showPointCard(g) {
   }));
   $('cardLink').hidden = true;
   $('cardZoom').hidden = true;
+  $('cardAlso').hidden = true;
   $('card').hidden = false;
 }
 $('cardClose').addEventListener('click', () => select(-1));
@@ -889,8 +898,23 @@ function stepAnim(now) {
   if (k >= 1) anim = null;
   return true;
 }
+// on a phone the card covers the lower half: what it is about moves into the part that stays free
+function reveal() {
+  if (!phone() || covered() || selected < 0) return;
+  const f = features[selected], bb = featBox.get(selected), at = tapped ? [tapped.x, tapped.y, tapped.h] : f.p || [(bb[0] + bb[3]) / 2, (bb[1] + bb[4]) / 2, (bb[2] + bb[5]) / 2];
+  const [x0, y0, x1, y1] = freeRect(1);
+  v3.set(at[0], at[2], -at[1]).project(camera);
+  const sx = (v3.x + 1) / 2 * innerWidth, sy = (1 - v3.y) / 2 * innerHeight;
+  if (v3.z < 1 && sx > x0 - 20 && sx < x1 + 20 && sy > y0 - 20 && sy < y1 + 10) return;
+  flyTo({ ...viewFor([at], { min: view().d, pol: view().pol }), d: view().d }, 450);
+}
 function zoomTo(fi) {
   const f = features[fi];
+  if (phone()) {                           // into the part above the card, once it is open
+    const pts = f.p ? [f.p] : f._parts.flatMap((p) => { const out = []; for (let k = 0; k < p.length; k += 3) out.push([p[k], p[k + 1], p[k + 2]]); return out; });
+    requestAnimationFrame(() => requestAnimationFrame(() => flyTo(viewFor(pts, { min: f.p ? (LAYERS[f.l].kind === 'label' ? 5000 : 1500) : 900 }))));
+    return;
+  }
   if (f.p) {
     const d = LAYERS[f.l].kind === 'label' ? 5000 : 1500;
     flyTo({ x: f.p[0], y: f.p[1], d, pol: Math.min(view().pol, 60 * DEG) });
@@ -901,12 +925,20 @@ function zoomTo(fi) {
   }
 }
 // the panel on the left of a wide screen: the legend, or the route planner in its place
-const leftEdge = () => (innerWidth > 760 ? Math.max($('panel').getBoundingClientRect().right, $('route').getBoundingClientRect().right) : 0);
-function freeRect() {
-  const phone = innerWidth <= 760, top = [...document.querySelectorAll('#top > *')].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
-  const sheet = phone && !$('route').hidden ? $('route').getBoundingClientRect().height : $('attrib').getBoundingClientRect().height;
+const leftEdge = () => (!phone() ? Math.max($('panel').getBoundingClientRect().right, $('route').getBoundingClientRect().right) : 0);
+function freeRect(flags = 1) {
   // with room for the flags at the start and the goal, 54 px wide, above the point
-  return [leftEdge() + (phone ? 34 : 44), Math.max(0, ...top.map((r) => r.bottom)) + 34, innerWidth - (phone ? 34 : 100), innerHeight - sheet - 24];
+  const seen = (sel) => [...document.querySelectorAll(sel)].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+  if (phone()) {                           // between what lies at the top and at the bottom, or beside it
+    let [x0, y0, x1, y1] = [0, 0, innerWidth, innerHeight];
+    for (const r of seen('#bar, #route, #card, #tools, #strip')) {
+      if (r.width > innerWidth * 0.8) { if (r.top + r.bottom < innerHeight * 0.6) y0 = Math.max(y0, r.bottom); else y1 = Math.min(y1, r.top); } else if (r.height > innerHeight * 0.8 || (r.width > innerWidth * 0.4 && r.height > innerHeight * 0.4 && innerWidth > innerHeight)) { if (r.left < 20) x0 = Math.max(x0, r.right); else x1 = Math.min(x1, r.left); }
+    }
+    if (!(y1 - y0 > 90 && x1 - x0 > 90)) [x0, y0, x1, y1] = [0, 0, innerWidth, innerHeight / 2];
+    return [x0 + 40 * flags, y0 + 46 * flags, x1 - 40 * flags, y1 - 18 * flags];
+  }
+  const top = seen('#top > *');
+  return [leftEdge() + 44, Math.max(0, ...top.map((r) => r.bottom)) + 34, innerWidth - 100, innerHeight - $('attrib').getBoundingClientRect().height - 24];
 }
 // The view that shows all these points ([x, y, h]) in the free part of the screen, from the side one looks from now.
 const fitCam = new THREE.PerspectiveCamera();
@@ -916,7 +948,9 @@ function viewFor(pts, { pol = Math.min(view().pol, 48 * DEG), az = view().az, mi
   let x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2;
   let d = clamp(2 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), min, 40000);
   fitCam.copy(camera, false);
-  for (let k = 0; k < 16; k++) {
+  // step by step, and the best of them: the ground under the point one looks at goes up and down, so it can swing
+  let best = null;
+  for (let k = 0; k < 60; k++) {
     const at = new THREE.Vector3(x, H(x, y), -y);
     fitCam.position.copy(at).add(new THREE.Vector3().setFromSpherical(new THREE.Spherical(d, pol, az)));
     fitCam.lookAt(at);
@@ -930,12 +964,16 @@ function viewFor(pts, { pol = Math.min(view().pol, 48 * DEG), az = view().az, mi
       a = Math.min(a, sx); c = Math.max(c, sx); b = Math.min(b, sy); e = Math.max(e, sy);
     }
     if (behind) { d *= 1.6; continue; }
+    const fit = Math.max((c - a) / w, (e - b) / h), over = Math.max(0, x0 - a, c - x1, y0 - b, e - y1), score = over * 100 + d / 100, soft = k < 8 ? 1 : 0.45;
+    if (!best || score < best.score) best = { score, x, y, d };
+    if (k > 15 && over < 1 && (fit > 0.9 || d <= min)) break;
     const mpp = 2 * d * Math.tan(camera.fov * DEG / 2) / innerHeight;
-    const right = ((a + c) / 2 - (x0 + x1) / 2) * mpp, back = ((b + e) / 2 - (y0 + y1) / 2) * mpp / Math.max(0.35, Math.cos(pol));
+    const right = ((a + c) / 2 - (x0 + x1) / 2) * mpp * soft, back = ((b + e) / 2 - (y0 + y1) / 2) * mpp * soft / Math.max(0.35, Math.cos(pol));
     x += Math.cos(az) * right + Math.sin(az) * back;
     y += Math.sin(az) * right - Math.cos(az) * back;
-    d = clamp(d * clamp(Math.max((c - a) / w, (e - b) / h), 0.55, 1.8), min, 45000);
+    d = clamp(d * clamp(fit, 0.55, 1.8) ** soft, min, 45000);
   }
+  if (best) ({ x, y, d } = best);
   return { x: clamp(x, B.x0, B.x1), y: clamp(y, B.y0, B.y1), d, pol, az };
 }
 function home() {
@@ -1011,7 +1049,7 @@ function buildLegend() {
   $('allOn').addEventListener('click', () => { for (const id in LAYERS) setLayer(id, true); syncLegend(); saveState(); });
   $('allOff').addEventListener('click', () => { for (const id in LAYERS) setLayer(id, false); syncLegend(); saveState(); });
   const btn = $('layersBtn');
-  btn.addEventListener('click', () => {
+  for (const b of [btn, $('layersBig')]) b.addEventListener('click', () => {
     const open = $('panel').classList.toggle('open');
     btn.setAttribute('aria-expanded', String(open));
   });
@@ -1087,13 +1125,14 @@ function hideTip() { tip.hidden = true; }
 
 // ------------------------------------------------------------------ pointer on the map
 const canvas = renderer.domElement;
+const SLIP = coarse ? 22 : 6, QUICK = 400;     // px and ms: a finger that slips a little still taps
 let down = null, hoverT = 0, touches = 0, multi = false;
 const tapHooks = [];                    // a hook that returns true has used the tap
 let tapped = null;                      // the last tap on a line: {fi, x, y, h}, the exact spot on the slope
 canvas.addEventListener('pointerdown', (e) => {
   touches++;
   if (touches > 1) multi = true;          // a pinch or a two-finger turn is not a tap
-  down = { x: e.clientX, y: e.clientY };
+  down = { x: e.clientX, y: e.clientY, at: performance.now() };
   hideTip();
 });
 const pointerEnd = () => { touches = Math.max(0, touches - 1); if (!touches) { multi = false; } };
@@ -1102,18 +1141,43 @@ canvas.addEventListener('pointerup', (e) => {
   const wasMulti = multi;
   pointerEnd();
   if (!down || wasMulti) { down = null; return; }
-  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), long = performance.now() - down.at;
   down = null;
-  if (moved > 6) return;
+  if (moved > (long < QUICK ? SLIP : 6)) return;
   tapAt(e.clientX, e.clientY);
 });
+// what lies within REACH of a tap on a phone, nearest first: icons, names and lines, each once
+const REACH = 30;                       // px: 5 mm
+function around(sx, sy) {
+  const near = new Map(), put = (fi, d) => { if (fi >= 0 && d <= REACH && !(near.get(fi) <= d)) near.set(fi, d); };
+  for (const p of pois) {                  // also those that gave way to another icon: they are what one can't hit
+    if (p.shown && p.box) put(p.fi, Math.hypot(Math.max(p.box[0] - sx, 0, sx - p.box[2]), Math.max(p.box[1] - sy, 0, sy - p.box[3])));
+    else if (p.kind === 'point' && !p.off && on[p.l] && p.seen === poiRun) put(p.fi, Math.hypot(p.sx - sx, p.sy - sy));
+  }
+  pickLine(sx, sy, REACH, put);
+  const seen = new Set();
+  return [...near].sort((a, b) => a[1] - b[1]).map(([fi]) => fi).filter((fi) => { const k = alsoText(fi); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+const alsoText = (fi) => { const f = features[fi], nr = (f.i || []).find(([k]) => k === 'Number'); return nr ? `${nr[1]} ${layerLabel(f.l)}` : nameOf(f); };
+function showAlso(list) {
+  const box = $('cardAlso');
+  box.hidden = !list.length;
+  box.replaceChildren(...(list.length ? [make('p', '', t('card.also'))] : []), ...list.map((fi) => {
+    const f = features[fi], b = make('button');
+    b.type = 'button';
+    b.append(swatch(f.l, 26), make('span', '', alsoText(fi)));
+    b.addEventListener('click', () => { select(fi); showAlso(list.filter((x) => x !== fi)); $('card').scrollTop = 0; });
+    return b;
+  }));
+}
 function tapAt(sx, sy) {
-  const poi = pickPoi(sx, sy, coarse ? 6 : 1), fi = poi ? poi.fi : pickLine(sx, sy, coarse ? 16 : 9);
+  const poi = pickPoi(sx, sy, phone() ? 14 : coarse ? 6 : 1), fi = poi ? poi.fi : pickLine(sx, sy, phone() ? REACH : coarse ? 16 : 9);
   const g = groundAt(sx, sy);
   tapped = null;
   for (const h of tapHooks) if (h({ fi, poi: !!poi, ground: g })) return;
-  if (poi) { if (fi >= 0) select(fi); else if (poi.onClick) poi.onClick(); return; }
-  if (fi >= 0) { tapped = g && { fi, x: g.x, y: g.y, h: g.h }; select(fi); return; }
+  const more = phone() ? around(sx, sy).filter((x) => x !== fi && features[x].id !== (features[fi]?.id ?? -1) && (fi < 0 || alsoText(x) !== alsoText(fi))).slice(0, 4) : [];
+  if (poi) { if (fi >= 0) select(fi); else if (poi.onClick) poi.onClick(); showAlso(more); return; }
+  if (fi >= 0) { tapped = g && { fi, x: g.x, y: g.y, h: g.h }; select(fi); showAlso(more); return; }
   if (g) showPointCard(g); else select(-1);
 }
 canvas.addEventListener('pointermove', (e) => {
@@ -1159,8 +1223,8 @@ langButton();
 $('langBtn').addEventListener('click', async () => {
   const code = await setLang(lang() === 'en' ? 'de' : 'en');
   const q = new URLSearchParams(location.search);
-  if (code === 'en') q.delete('lang'); else q.set('lang', code);
-  try { history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`); } catch { /* a sandboxed frame */ }
+  if (code === deviceLang()) q.delete('lang'); else q.set('lang', code);
+  try { history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`); } catch { /* a sandboxed frame */ }
 });
 onLang(() => {
   applyDom(document, { author });
@@ -1205,7 +1269,7 @@ function linkHash() {
 function saveState() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    try { history.replaceState(null, '', `#${linkHash()}`); } catch { /* a sandboxed frame may refuse; the map still works */ }
+    try { history.replaceState(history.state, '', `#${linkHash()}`); } catch { /* a sandboxed frame may refuse; the map still works */ }
   }, 400);
 }
 function loadState() {
@@ -1246,8 +1310,15 @@ function constrain() {
   if (shift.lengthSq() > 0) { t.add(shift); camera.position.add(shift); dirty = true; }
 }
 function viewShift() {
-  // the legend covers the left of wide screens: move the centre of the view to the middle of the free space
-  camera.setViewOffset(innerWidth, innerHeight, -leftEdge() / 2, 0, innerWidth, innerHeight);
+  // the legend covers the left of wide screens: move the centre of the view to the middle of the free space;
+  // on a phone the middle of what the app leaves free, on its first page the strip at the top
+  let x = -leftEdge() / 2, y = 0;
+  if (phone()) {
+    const hero = $('heroMap').getBoundingClientRect(), [x0, y0, x1, y1] = covered() === 1 && hero.height ? [hero.left, 0, hero.right, hero.bottom] : freeRect(0);
+    x = innerWidth / 2 - (x0 + x1) / 2; y = innerHeight / 2 - (y0 + y1) / 2;
+  }
+  camera.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight);
+  dirty = true;
 }
 function afterMove() {
   const c = camera.position;
@@ -1267,13 +1338,15 @@ function afterMove() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
+  const cover = covered();
+  if (cover === 2) return;                 // a page of the app lies over the whole map: it rests
   let moving = false;
   if (anim) moving = stepAnim(now);
   else { constrain(); moving = controls.update(); }
   const camMoved = moving || dirty;
   if (camMoved) afterMove();
   let draw = camMoved;
-  for (const h of frameHooks) draw = h(now, camMoved) || draw;   // a hook that moved something asks for a frame
+  if (!cover) for (const h of frameHooks) draw = h(now, camMoved) || draw;   // a hook that moved something asks for a frame
   if (draw) {
     renderer.render(scene, camera);
     if (camMoved) updatePois();
@@ -1299,11 +1372,9 @@ syncLegend();
 readFog();
 applyView(start);
 controls.update();
-terrainMat.uniforms.ov.value = await ovTexP.catch(loadFailed);
-$('loading').classList.add('done');
-requestAnimationFrame(frame);
+const ovP = ovTexP.then((tex) => { terrainMat.uniforms.ov.value = tex; $('loading').classList.add('done'); dirty = true; requestAnimationFrame(frame); });
 // the sharp ski-area texture
-const detailP = loadTexture(lite ? 'detail_2k.webp' : 'detail.webp', lite ? 1.3e6 : 4.6e6).then((tex) => {
+const detailP = ovP.then(() => loadTexture(lite ? 'detail_2k.webp' : 'detail.webp', lite ? 1.3e6 : 4.6e6)).then((tex) => {
   terrainMat.uniforms.de.value = tex;
   terrainMat.uniforms.useDe.value = 1;
   dirty = true;
@@ -1334,13 +1405,15 @@ const ctx = {
   redraw: () => { dirty = true; }, selected: () => selected, cardHooks, tipHooks, frameHooks, decodeParts: (f) => f._parts,
   loadBare, aboutSources, CLOUD_GLSL, addUi,
   // for the route planner and the live location (planner.js, locate.js)
+  searchIcon: () => { const s = $('findBtn').firstElementChild.cloneNode(true); s.setAttribute('width', 40); s.setAttribute('height', 40); return s; },
   LineSegments2, LineSegmentsGeometry, lineMaterial, under, flyTo, viewFor, viewShift, freeRect, find, nameOf, layerLabel, swatch, tapHooks, tapAt, groundAt,
+  phone, go,
   tappedSpot: () => (tapped && tapped.fi === selected ? tapped : null), pointShown: () => pointShown, startHash, stateHooks, linkHash,
 };
 
 // for tests and the curious: window.__map
 window.__map = {
-  ready: true, stats, on, layers: LAYERS, features,
+  ready: false, stats, on, layers: LAYERS, features,
   setLayer: (id, v) => { setLayer(id, v); syncLegend(); },
   view, flyTo: (s) => { anim = null; applyView({ ...view(), ...s }); controls.update(); dirty = true; },
   shownPois: () => pois.filter((p) => p.shown).map((p) => p.l),
@@ -1349,10 +1422,21 @@ window.__map = {
   lineVisible: (id) => (lineLayers[id] ? lineLayers[id].objs.some((o) => o.visible) : null),   // drawn in any style
   project: (x, y, h) => { v3.set(x, h, -y).project(camera); return [(v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight]; },
 };
+// the app's tabs: another one shows another part of the map
+onTab((tab, sub, same) => {
+  if (tab !== 'map' || same) { $('panel').classList.remove('open'); $('layersBtn').setAttribute('aria-expanded', 'false'); document.documentElement.classList.remove('searching'); }
+  if (tab === 'map' && same) select(-1);
+  requestAnimationFrame(() => { viewShift(); measureUi(); });
+});
+$('findBtn').addEventListener('click', () => { document.documentElement.classList.add('searching'); $('q').value = ''; $('q').focus(); });
+$('q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('q')) document.documentElement.classList.remove('searching'); }, 250));
+addEventListener('skimap-saver', (e) => { store.set('saver', e.detail || null); renderer.setPixelRatio(pixels()); renderer.setSize(innerWidth, innerHeight); dirty = true; });
 try {
   const { startLive } = await import('./live.js');
   window.__map.live = await startLive(ctx);
 } catch (e) {
   console.error('The live layer could not start:', e);
 }
+await ovP.catch(loadFailed);
+window.__map.ready = true;
 }
