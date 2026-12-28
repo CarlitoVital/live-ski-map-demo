@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MAP = ROOT / "map"
-NEED = ["index.html", "app.js", "style.css", "data/manifest.json", "data/features.json",
+NEED = ["index.html", "app.js", "live.js", "route.js", "planner.js", "locate.js", "style.css", "data/manifest.json", "data/features.json",
         "live/status.json", "live/weather.json", "live/snow.json", "live/snow.webp", "lang/en.json", "lang/de.json"]
 JSON = ["data/manifest.json", "live/status.json", "live/weather.json", "live/snow.json", "lang/en.json", "lang/de.json"]
 NOINDEX = '<meta name="robots" content="noindex">'

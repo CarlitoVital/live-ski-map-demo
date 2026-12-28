@@ -22,6 +22,12 @@ The menu at the top of the map has them too. The typical day runs on the real cl
 | Spring | <https://carlitovital.github.io/live-ski-map-demo/?demo=spring> |
 | Evening | <https://carlitovital.github.io/live-ski-map-demo/?demo=evening> |
 
+## The route planner
+
+The **Route** button plans the way on skis: the fastest, without black, or blue only, on what is open. For example, [from the slope below the Weisshorn to lunch at the Tschuggenhütte](https://carlitovital.github.io/live-ski-map-demo/?clock=11:40#from=2994,4580,3765b35118&to=4894,3651). Your own location, if you allow it, stays in your browser. Whoever is not on the mountain can show an example location: tap the round location button.
+
+The routes are suggestions on marked slopes, not safety advice, and their minutes are estimates.
+
 ## How it works
 
 - `map/` is the whole page, as static files, with three.js included. No cookies, no tracking, no requests to other sites.

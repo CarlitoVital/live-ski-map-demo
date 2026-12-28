@@ -45,7 +45,7 @@ export function parseClock(s) {
 export async function startLive(ctx) {
   const { features, on } = ctx;
   const $ = (id) => document.getElementById(id);
-  let anim = null, snow = null, sky = null;          // the parts that move, the snow and the weather (below)
+  let anim = null, snow = null, sky = null, planner = null;          // the parts that move, the snow, the weather, the routes (below)
   const stats = { unmatched: 0, applied: 0 };
   ctx.aboutSources?.push({ what: 'lift and slope status, opening hours', data: 'a demo feed made for this prototype (live/status.json), not the real status', licence: 'made up for the demo' });   // translated as data (term)
 
@@ -191,6 +191,7 @@ export async function startLive(ctx) {
     for (const o of objs.values()) { o.eff = effective(o, tm); sig += o.eff.s[0]; }
     stats.applied++;
     summary(now);
+    planner?.refresh();
     if (sig === lastSig && !force) return;
     lastSig = sig;
     for (const id of statusLayers) ctx.restyle(id, (fi) => (objOf[fi] ? styleOf(objOf[fi]) : settings.status ? 'grey' : 'normal'));
@@ -474,7 +475,7 @@ export async function startLive(ctx) {
       return out;
     },
   };
-  const live = { ctx, objs, objOf, settings, simNow, feed: () => feed, effective, api, swissMinutes };
+  const live = { ctx, objs, objOf, settings, simNow, feed: () => feed, effective, api, swissMinutes, swissHM };
   try { anim = (await import('./anim.js')).startAnim(live); } catch (e) { console.error('animation', e); }
   try { snow = (await import('./snow.js')).startSnow(live); } catch (e) { console.error('snow', e); }
   try { sky = (await import('./sky.js')).startSky(live); } catch (e) { console.error('weather', e); }
@@ -486,5 +487,14 @@ export async function startLive(ctx) {
   source = want && scenarios.some((s) => s.name === want) && want !== 'today' ? want : null;
   fillScenarios();
   await load(source);
+
+  // ---------------------------------------------------------------- the route planner and the live location
+  try {
+    const [P, L] = await Promise.all([import('./planner.js'), import('./locate.js')]);
+    planner = P.startPlanner(live);
+    const locate = L.startLocate(live, planner);
+    planner.setLocate(locate);
+    api.planner = planner.api; api.locate = locate.api;
+  } catch (e) { console.error('route planner', e); }
   return api;
 }

@@ -251,6 +251,11 @@ def base_feed(objs, clock_day, lift_rule, slope_rule, trail_rule):
     return {"lifts": lifts, "slopes": slopes, "trails": trails}
 
 
+# the slopes between Arosa and Lenzerheide, and to the Hörnli-Express: the first that a resort opens
+LINK = {"Urdenfürggli", "Motta", "Bischofsboden", "Hörnli Traverse", "Strada Oberer Teil", "Strada Unterer Teil",
+        "Carmenna Tal - Hörnli-Express Tal"}
+
+
 @scenario
 def today(objs, now):
     """A typical day, on the real clock (the page applies the hours)."""
@@ -269,6 +274,8 @@ def today(objs, now):
     def slope(o, ls):
         if ls in ("closed", "unknown"):
             return "closed"
+        if o["name"] in LINK:
+            return "open"
         black = "slope_difficult" in o["layers"] or "ski_route" in o["layers"]
         return "closed" if rnd("today", o["id"]) < (0.25 if black else 0.06) else "open"
 

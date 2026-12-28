@@ -24,6 +24,7 @@
     <input id="q" type="search" data-t-attr="placeholder:search.placeholder" placeholder="Search lifts, slopes, huts, stops…" autocomplete="off" spellcheck="false">
     <ul id="results" role="listbox" hidden></ul>
   </div>
+  <button type="button" id="routeBtn" aria-controls="route" aria-expanded="false" data-t-attr="aria-label:route.title" aria-label="Route planner"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="6" cy="18.5" r="2.6" fill="currentColor"/><path d="M8.6 18.5h6.2a3.4 3.4 0 0 0 0-6.8H9.4a3.4 3.4 0 0 1 0-6.8h4.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M13.2 1.2l5.6 3.7-5.6 3.7z" fill="currentColor"/></svg><span data-t="route.btn">Route</span></button>
   <section id="liveBar" data-t-attr="aria-label:live.bar" aria-label="Live status" hidden>
     <div id="demoLine" hidden>
       <strong class="demo-tag" data-t="live.demo">Demo, not the real status</strong>
@@ -53,13 +54,53 @@
   <div id="legend"></div>
 </aside>
 
+<section id="route" data-t-attr="aria-label:route.title" aria-label="Route planner" hidden>
+  <div class="route-head">
+    <h2 data-t="route.title">Route planner</h2>
+    <p id="rtLine" hidden></p>
+    <button type="button" id="rtFold" class="only-sheet" aria-controls="rtBody" aria-expanded="true">▾</button>
+    <button type="button" id="rtClose" data-t-attr="aria-label:route.close" aria-label="Close the route planner">×</button>
+  </div>
+  <div id="rtBody">
+    <div class="rt-ends">
+      <div class="combo"><label for="rtFrom" data-t="route.from">From</label><input id="rtFrom" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rtFromList" autocomplete="off" spellcheck="false" data-t-attr="placeholder:route.fromHint" placeholder="Slope, lift or hut"><ul id="rtFromList" role="listbox" data-t-attr="aria-label:route.from" aria-label="From" hidden></ul></div>
+      <button type="button" class="rt-pick" id="rtFromPick" data-t-attr="title:route.pickFrom;aria-label:route.pickFrom" title="Tap the start on the map" aria-label="Tap the start on the map"></button>
+      <button type="button" id="rtSwap" data-t-attr="title:route.swap;aria-label:route.swap" title="Swap start and goal" aria-label="Swap start and goal"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7.5 4v15M3.5 8l4-4 4 4M16.5 20V5M12.5 16l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="combo"><label for="rtTo" data-t="route.to">To</label><input id="rtTo" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rtToList" autocomplete="off" spellcheck="false" data-t-attr="placeholder:route.toHint" placeholder="Restaurant, lift or slope"><ul id="rtToList" role="listbox" data-t-attr="aria-label:route.to" aria-label="To" hidden></ul></div>
+      <button type="button" class="rt-pick" id="rtToPick" data-t-attr="title:route.pickTo;aria-label:route.pickTo" title="Tap the goal on the map" aria-label="Tap the goal on the map"></button>
+    </div>
+    <button type="button" id="rtMe" class="rt-wide" data-t="route.useMe">Use my location</button>
+    <fieldset class="seg" id="rtMax"><legend data-t="route.hardest">Hardest slope</legend>
+      <label><input type="radio" name="rtMax" value="0"><span><i class="dot d0"></i><b data-t="diff.slope_easy">blue</b></span></label>
+      <label><input type="radio" name="rtMax" value="1"><span><i class="dot d1"></i><b data-t="diff.slope_intermediate">red</b></span></label>
+      <label><input type="radio" name="rtMax" value="2" checked><span><i class="dot d2"></i><b data-t="diff.slope_difficult">black</b></span></label>
+    </fieldset>
+    <details id="rtOpts"><summary><b data-t="route.options">Options</b> <small id="rtOptsNow"></small></summary>
+      <fieldset class="seg" id="rtPace"><legend data-t="route.pace">Pace</legend>
+        <label><input type="radio" name="rtPace" value="relaxed"><span data-t="route.relaxed">relaxed</span></label>
+        <label><input type="radio" name="rtPace" value="normal" checked><span data-t="route.normal">normal</span></label>
+        <label><input type="radio" name="rtPace" value="fast"><span data-t="route.fast">fast</span></label>
+      </fieldset>
+      <div class="rt-checks">
+        <label><input type="checkbox" id="rtNoDrag"> <span data-t="route.noDrag">No drag lifts</span></label>
+        <label><input type="checkbox" id="rtNow" checked> <span data-t="route.onlyNow">Only what is open</span></label>
+      </div>
+    </details>
+    <p id="rtMsg" role="status"></p>
+    <div id="rtOut"></div>
+    <p class="rt-note" data-t="route.note">A suggestion on marked slopes, not safety advice. Follow the signs on the mountain.</p>
+  </div>
+</section>
+
 <div id="tools" role="toolbar" data-t-attr="aria-label:tools.label" aria-label="View">
   <button type="button" id="zoomIn" data-t-attr="title:tools.zoomIn;aria-label:tools.zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
   <button type="button" id="zoomOut" data-t-attr="title:tools.zoomOut;aria-label:tools.zoomOut" title="Zoom out" aria-label="Zoom out">−</button>
   <button type="button" id="north" data-t-attr="title:tools.north;aria-label:tools.northAria" title="North up" aria-label="Turn north up"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><g id="needle"><path d="M12 3l4 9h-8z" fill="#D3262A"/><path d="M12 21l-4-9h8z" fill="currentColor"/></g></svg></button>
   <button type="button" id="tilt" data-t-attr="title:tools.tilt;aria-label:tools.tiltAria" title="Top view / 3D view" aria-label="Switch between top view and 3D view">2D</button>
   <button type="button" id="home" data-t-attr="title:tools.home;aria-label:tools.homeAria" title="Whole area" aria-label="Show the whole area"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z" fill="currentColor"/></svg></button>
+  <button type="button" id="locate" aria-pressed="false" data-t-attr="title:loc.btn;aria-label:loc.btn" title="My location" aria-label="My location"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="6.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.7" fill="currentColor"/><path d="M12 1.8v3.6M12 18.6v3.6M1.8 12h3.6M18.6 12h3.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
 </div>
+<div id="locMsg" role="status" hidden></div>
 
 <section id="card" hidden aria-live="polite">
   <button type="button" id="cardClose" data-t-attr="aria-label:card.close" aria-label="Close">×</button>
@@ -67,6 +108,10 @@
   <h3 id="cardTitle"></h3>
   <div id="cardStatus" hidden></div>
   <dl id="cardRows"></dl>
+  <div class="card-actions" id="cardRoute" hidden>
+    <button type="button" id="cardFrom" data-t="route.fromHere">Route from here</button>
+    <button type="button" id="cardTo" data-t="route.toHere">Route to here</button>
+  </div>
   <div class="card-actions">
     <a id="cardLink" target="_blank" rel="noopener noreferrer" hidden data-t="card.website">Website</a>
     <button type="button" id="cardZoom" data-t="card.zoom">Zoom to</button>
@@ -100,6 +145,7 @@
   <p data-t="about.p2" data-t-unnamed="about.p2Unnamed">A prototype, to show what a live map on the ski area's website could do. The lift and slope status is a demo until the ski area connects its own.</p>
   <ul id="sources"></ul>
   <p data-t="about.p3">Drag or use the arrow keys to move. Right-drag, Ctrl-drag, two fingers or Shift and the arrow keys to rotate and tilt. Scroll, pinch or + and − to zoom. Click or tap anything for its details. The link in the address bar keeps the view and the layers.</p>
+  <p data-t="about.p4">The route planner uses the marked slopes and the lifts that are open. Its minutes are estimates: skiing at the pace you choose, the ride, and a short wait at each lift. Your location is used only in your browser, after you allow it; it is not sent and not stored.</p>
   <form method="dialog"><button type="submit" data-t="about.close">Close</button></form>
 </dialog>
 

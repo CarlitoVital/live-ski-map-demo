@@ -408,15 +408,16 @@ function decode(g) {
 }
 
 const lineMats = [];
-function lineMaterial(color, width, dash) {
+function lineMaterial(color, width, dash, pull = 0.996) {
   const m = new LineMaterial({ color, linewidth: width, worldUnits: false, dashed: !!dash,
     dashSize: dash ? dash[0] : 1, gapSize: dash ? dash[1] : 1 });
   m.resolution.set(innerWidth, innerHeight);
   // pull the line a little towards the camera so the terrain never hides it where it lies on it
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );',
-      'vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );\n\t\t\tstart.xyz *= 0.996; end.xyz *= 0.996;');
+      `vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );\n\t\t\tstart.xyz *= ${pull}; end.xyz *= ${pull};`);
   };
+  m.customProgramCacheKey = () => `pull ${pull}`;
   m.userData.px = dash ? [...dash] : null;
   lineMats.push(m);
   return m;
@@ -593,7 +594,7 @@ function removeMarkers(tag) {
 }
 const v3 = new THREE.Vector3();
 let selected = -1;
-const uiBlocks = ['panel', 'tools', 'card', 'layersBtn', 'attrib'].map($).concat([...document.querySelectorAll('#top > *')]);
+const uiBlocks = ['panel', 'route', 'tools', 'card', 'layersBtn', 'attrib', 'locMsg'].map($).concat([...document.querySelectorAll('#top > *')]);
 let uiRects = [];
 function measureUi() {
   uiRects = uiBlocks.map((el) => el.getBoundingClientRect()).filter((r) => r.width)   // hidden ones have no size
@@ -795,6 +796,7 @@ function swatch(id, size = 20) {
 let pointShown = null;                  // the point card's place, to redraw it in another language
 function select(fi) {
   selected = fi;
+  if (tapped && tapped.fi !== fi) tapped = null;
   pointShown = null;
   if (halo) { scene.remove(halo); halo.geometry.dispose(); halo = null; }
   for (const p of pois) p.el.classList.toggle('sel', p.fi === fi);
@@ -898,8 +900,45 @@ function zoomTo(fi) {
     flyTo({ x: (bb[0] + bb[3]) / 2, y: (bb[1] + bb[4]) / 2, d: clamp(ext * 1.7, 700, 30000), pol: Math.min(view().pol, 55 * DEG) });
   }
 }
+// the panel on the left of a wide screen: the legend, or the route planner in its place
+const leftEdge = () => (innerWidth > 760 ? Math.max($('panel').getBoundingClientRect().right, $('route').getBoundingClientRect().right) : 0);
+function freeRect() {
+  const phone = innerWidth <= 760, top = [...document.querySelectorAll('#top > *')].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+  const sheet = phone && !$('route').hidden ? $('route').getBoundingClientRect().height : $('attrib').getBoundingClientRect().height;
+  return [leftEdge() + 24, Math.max(0, ...top.map((r) => r.bottom)) + 26, innerWidth - (phone ? 24 : 84), innerHeight - sheet - 24];
+}
+// The view that shows all these points ([x, y, h]) in the free part of the screen, from the side one looks from now.
+const fitCam = new THREE.PerspectiveCamera();
+function viewFor(pts, { pol = Math.min(view().pol, 48 * DEG), az = view().az, min = 700 } = {}) {
+  const [x0, y0, x1, y1] = freeRect(), w = Math.max(60, x1 - x0), h = Math.max(60, y1 - y0);
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+  let x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2;
+  let d = clamp(2 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), min, 40000);
+  fitCam.copy(camera, false);
+  for (let k = 0; k < 16; k++) {
+    const at = new THREE.Vector3(x, H(x, y), -y);
+    fitCam.position.copy(at).add(new THREE.Vector3().setFromSpherical(new THREE.Spherical(d, pol, az)));
+    fitCam.lookAt(at);
+    fitCam.updateMatrixWorld();
+    let a = Infinity, b = Infinity, c = -Infinity, e = -Infinity, behind = false;
+    for (const q of pts) {
+      const v = v3.set(q[0], q[2], -q[1]).applyMatrix4(fitCam.matrixWorldInverse);
+      if (v.z > -1) { behind = true; break; }
+      v.applyMatrix4(fitCam.projectionMatrix);
+      const sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight;
+      a = Math.min(a, sx); c = Math.max(c, sx); b = Math.min(b, sy); e = Math.max(e, sy);
+    }
+    if (behind) { d *= 1.6; continue; }
+    const mpp = 2 * d * Math.tan(camera.fov * DEG / 2) / innerHeight;
+    const right = ((a + c) / 2 - (x0 + x1) / 2) * mpp, back = ((b + e) / 2 - (y0 + y1) / 2) * mpp / Math.max(0.35, Math.cos(pol));
+    x += Math.cos(az) * right + Math.sin(az) * back;
+    y += Math.sin(az) * right - Math.cos(az) * back;
+    d = clamp(d * clamp(Math.max((c - a) / w, (e - b) / h), 0.55, 1.8), min, 45000);
+  }
+  return { x: clamp(x, B.x0, B.x1), y: clamp(y, B.y0, B.y1), d, pol, az };
+}
 function home() {
-  const free = innerWidth - (innerWidth > 760 ? $('panel').getBoundingClientRect().right : 0);
+  const free = innerWidth - leftEdge();
   const half = Math.atan(Math.tan(camera.fov * DEG / 2) * free / innerHeight);     // half the horizontal view angle
   return { x: 0, y: -300, d: clamp(6800 / Math.tan(half), 21000, 40000), pol: 52 * DEG, az: -12 * DEG };
 }
@@ -986,16 +1025,20 @@ relabel(() => {
   index = features.map((f, i) => ({ i, key: norm(`${f.n || ''} ${nameText(f)} ${f.t || ''} ${otherNames(f)}`) })).filter((x) => x.key.trim());
 });
 let results = [], cursor = -1;
-function runSearch() {
-  const q = norm($('q').value.trim());
-  const list = $('results');
-  if (q.length < 2) { list.hidden = true; results = []; return; }
-  const seen = new Set();
-  results = index.filter((x) => x.key.includes(q))
-    .map((x) => ({ ...x, s: (x.key.startsWith(q) ? 2 : x.key.includes(` ${q}`) ? 1 : 0) * 1e4 + (LAYERS[features[x.i].l].rank || 30) * 10 - x.key.length / 10 }))
+// the features whose name matches, best first; test: only these; rank: a bonus for some
+function find(text, { max = 10, test = null, rank = null } = {}) {
+  const q = norm(text.trim()), seen = new Set();
+  if (q.length < 2) return [];
+  return index.filter((x) => x.key.includes(q) && (!test || test(features[x.i], x.i)))
+    .map((x) => ({ ...x, s: (x.key.startsWith(q) ? 2 : x.key.includes(` ${q}`) ? 1 : 0) * 1e4 + (LAYERS[features[x.i].l].rank || 30) * 10 - x.key.length / 10 + (rank ? rank(features[x.i]) : 0) }))
     .sort((a, b) => b.s - a.s)
     .filter((x) => { const k = `${features[x.i].n}|${features[x.i].l}`; if (seen.has(k)) return false; seen.add(k); return true; })
-    .slice(0, 10);
+    .slice(0, max);
+}
+function runSearch() {
+  const list = $('results');
+  if (norm($('q').value.trim()).length < 2) { list.hidden = true; results = []; return; }
+  results = find($('q').value);
   cursor = results.length ? 0 : -1;
   list.replaceChildren(...results.map((r, k) => {
     const f = features[r.i];
@@ -1044,6 +1087,8 @@ function hideTip() { tip.hidden = true; }
 // ------------------------------------------------------------------ pointer on the map
 const canvas = renderer.domElement;
 let down = null, hoverT = 0, touches = 0, multi = false;
+const tapHooks = [];                    // a hook that returns true has used the tap
+let tapped = null;                      // the last tap on a line: {fi, x, y, h}, the exact spot on the slope
 canvas.addEventListener('pointerdown', (e) => {
   touches++;
   if (touches > 1) multi = true;          // a pinch or a two-finger turn is not a tap
@@ -1059,13 +1104,17 @@ canvas.addEventListener('pointerup', (e) => {
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
   down = null;
   if (moved > 6) return;
-  const poi = pickPoi(e.clientX, e.clientY, coarse ? 6 : 1);
-  if (poi) { if (poi.fi >= 0) select(poi.fi); else if (poi.onClick) poi.onClick(); return; }
-  const fi = pickLine(e.clientX, e.clientY, coarse ? 16 : 9);
-  if (fi >= 0) { select(fi); return; }
-  const g = groundAt(e.clientX, e.clientY);
-  if (g) showPointCard(g); else select(-1);
+  tapAt(e.clientX, e.clientY);
 });
+function tapAt(sx, sy) {
+  const poi = pickPoi(sx, sy, coarse ? 6 : 1), fi = poi ? poi.fi : pickLine(sx, sy, coarse ? 16 : 9);
+  const g = groundAt(sx, sy);
+  tapped = null;
+  for (const h of tapHooks) if (h({ fi, poi: !!poi, ground: g })) return;
+  if (poi) { if (fi >= 0) select(fi); else if (poi.onClick) poi.onClick(); return; }
+  if (fi >= 0) { tapped = g && { fi, x: g.x, y: g.y, h: g.h }; select(fi); return; }
+  if (g) showPointCard(g); else select(-1);
+}
 canvas.addEventListener('pointermove', (e) => {
   if (down || coarse || anim) return;
   const now = performance.now();
@@ -1141,16 +1190,21 @@ $('aboutBtn').addEventListener('click', async () => {
 
 // ------------------------------------------------------------------ link state (#v=x,y,d,az,pol&off=..&on=..)
 let saveT = 0;
+const startHash = location.hash, stateHooks = [];     // the link as it came; hooks return more of it ("&to=..")
+function linkHash() {
+  const s = view();
+  const off = Object.keys(LAYERS).filter((id) => defaultOn[id] && !on[id]);
+  const xon = Object.keys(LAYERS).filter((id) => !defaultOn[id] && on[id]);
+  let h = `v=${s.x.toFixed(0)},${s.y.toFixed(0)},${s.d.toFixed(0)},${(s.az / DEG).toFixed(0)},${(s.pol / DEG).toFixed(0)}`;
+  if (off.length) h += `&off=${off.join(',')}`;
+  if (xon.length) h += `&on=${xon.join(',')}`;
+  for (const more of stateHooks) h += more();
+  return h;
+}
 function saveState() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    const s = view();
-    const off = Object.keys(LAYERS).filter((id) => defaultOn[id] && !on[id]);
-    const xon = Object.keys(LAYERS).filter((id) => !defaultOn[id] && on[id]);
-    let h = `v=${s.x.toFixed(0)},${s.y.toFixed(0)},${s.d.toFixed(0)},${(s.az / DEG).toFixed(0)},${(s.pol / DEG).toFixed(0)}`;
-    if (off.length) h += `&off=${off.join(',')}`;
-    if (xon.length) h += `&on=${xon.join(',')}`;
-    try { history.replaceState(null, '', `#${h}`); } catch { /* a sandboxed frame may refuse; the map still works */ }
+    try { history.replaceState(null, '', `#${linkHash()}`); } catch { /* a sandboxed frame may refuse; the map still works */ }
   }, 400);
 }
 function loadState() {
@@ -1192,9 +1246,7 @@ function constrain() {
 }
 function viewShift() {
   // the legend covers the left of wide screens: move the centre of the view to the middle of the free space
-  const r = $('panel').getBoundingClientRect();
-  const left = innerWidth > 760 && r.width ? r.right : 0;
-  camera.setViewOffset(innerWidth, innerHeight, -left / 2, 0, innerWidth, innerHeight);
+  camera.setViewOffset(innerWidth, innerHeight, -leftEdge() / 2, 0, innerWidth, innerHeight);
 }
 function afterMove() {
   const c = camera.position;
@@ -1280,6 +1332,9 @@ const ctx = {
   restyle, addMarker, removeMarkers, select, zoomTo, setLayer, syncLegend, saveState, view, measureUi,
   redraw: () => { dirty = true; }, selected: () => selected, cardHooks, tipHooks, frameHooks, decodeParts: (f) => f._parts,
   loadBare, aboutSources, CLOUD_GLSL, addUi,
+  // for the route planner and the live location (planner.js, locate.js)
+  LineSegments2, LineSegmentsGeometry, lineMaterial, under, flyTo, viewFor, viewShift, freeRect, find, nameOf, layerLabel, swatch, tapHooks, tapAt, groundAt,
+  tappedSpot: () => (tapped && tapped.fi === selected ? tapped : null), pointShown: () => pointShown, startHash, stateHooks, linkHash,
 };
 
 // for tests and the curious: window.__map
