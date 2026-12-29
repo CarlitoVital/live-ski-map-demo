@@ -5,6 +5,44 @@ import { applyDom, lang, loadLang, num, onLang, pickLang, swissDate, t } from '.
 import { wgs84ToLv95 } from './geo.js';
 
 const $ = (id) => document.getElementById(id), root = document.documentElement;
+export const params = new URLSearchParams(location.search);
+// What this copy is. The page says nothing; the app for the stores (mobile/) has a line in its head:
+//   <meta name="skimap" content='{"app": true, "feed": "none", "live": "https://.../live/", "web": "https://.../"}'>
+// app: it runs in the app: no service worker, nothing to install. feed "none": nobody tells this copy what is
+// open, so it does not pretend to know (?feed=none shows that on the page). live: where the weather, the snow
+// and the status come from. web: the address in the links one sends.
+export const CONFIG = (() => {
+  let c = {};
+  try { c = JSON.parse(document.querySelector('meta[name="skimap"]')?.content || '{}'); } catch (e) { console.warn('skimap', e.message); }
+  if (params.get('feed') === 'none') c.feed = 'none';
+  return c;
+})();
+export const webPage = () => CONFIG.web || `${location.origin}${location.pathname}${location.search}`;
+// A file of the live folder. The app takes it from its server; without a network the last one counts, at the very
+// first start the one it came with. The page says how old they are. (On the page the service worker does this.)
+const LIVE = new URL(CONFIG.live || './live/', import.meta.url);
+export async function liveFile(name, cache = 'no-cache') {
+  if (!CONFIG.live) return fetch(new URL(name, LIVE), { cache });
+  const key = `skimap.file.${name}`;
+  try {
+    const res = await fetch(new URL(name, LIVE), { cache, signal: AbortSignal.timeout(15000) });
+    if (res.ok) {
+      const b = await res.clone().blob(), r = new FileReader();
+      r.onload = () => { try { localStorage.setItem(key, r.result); } catch { /* full: it goes on without */ } };
+      r.readAsDataURL(b);
+    }
+    if (res.ok || res.status === 404) return res;
+  } catch { /* no network */ }
+  let old = null;
+  try { old = localStorage.getItem(key); } catch { /* none kept */ }
+  return fetch(old || new URL(`./live/${name}`, import.meta.url));
+}
+// What the visitor asked for and wants to go on when the screen is off: 'guide' (being led), 'day' (counting the
+// day). And what they should hear of then. The app listens (mobile/src/native.js); a browser stops with the screen.
+const doing = new Set();
+export function goesOn(what, on) { if (on) doing.add(what); else doing.delete(what); dispatchEvent(new CustomEvent('skimap-on', { detail: [...doing] })); }
+export const isOn = (what) => doing.has(what);
+export const tell = (text, id = 1, at = null) => dispatchEvent(new CustomEvent('skimap-tell', { detail: { text, id, at } }));
 export const make = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; };
 export const button = (cls, text, fn) => { const b = make('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
 
@@ -132,6 +170,7 @@ export function toast(text, { label = '', fn = null, stay = false, aloud = false
   clearTimeout(toastTimer);
   if (!stay) toastTimer = setTimeout(hideToast, 8000);
   if (aloud) speak(text);
+  if (document.hidden && (stay || aloud)) tell(text.replace(/\u00a0/g, ' '));
 }
 export function speak(text) {
   if (!store.get('voice') || !window.speechSynthesis) return false;
@@ -211,7 +250,7 @@ function patrolButton() {
 
 // ------------------------------------------------------------------ on the home screen, and without a network
 const app = { install: null, offline: false, update: null };
-export const appState = () => ({ ...app, standalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true });
+export const appState = () => ({ ...app, ...(CONFIG.app && { offline: true }), standalone: !!CONFIG.app || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true });
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); app.install = e; if (S.sub === 'settings') fillSub(); });
 export async function install() { const e = app.install; app.install = null; e?.prompt(); await e?.userChoice; if (S.sub === 'settings') fillSub(); }
 const own = new URL('./', import.meta.url).href;
@@ -222,7 +261,7 @@ export function keepOffline() {
 }
 async function startWorker() {
   // only on a phone; on a developer's own computer only when asked (?sw), so that no old file comes back while working
-  if (!phone() || !('serviceWorker' in navigator) || !isSecureContext || (/^(localhost|127\.|\[::1\])/.test(location.hostname) && !params.has('sw'))) return;
+  if (CONFIG.app || !phone() || !('serviceWorker' in navigator) || !isSecureContext || (/^(localhost|127\.|\[::1\])/.test(location.hostname) && !params.has('sw'))) return;
   try {
     const reg = await navigator.serviceWorker.register(new URL('sw.js', import.meta.url));
     app.worker = true;
@@ -235,8 +274,6 @@ async function startWorker() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (app.update) location.reload(); });
   } catch (e) { console.warn('offline', e.message); }
 }
-export const params = new URLSearchParams(location.search);
-
 // the map can't start (no WebGL, no data): the first page says so; the emergency page works all the same
 addEventListener('skimap-failed', () => { $('tdState').textContent = t('app.failed'); });
 

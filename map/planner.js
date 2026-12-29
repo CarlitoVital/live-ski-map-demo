@@ -1,9 +1,10 @@
 // The route planner on the map: its panel, the suggestions, the route as a line, and following it. The network
 // and the search are in route.js, the position is in locate.js. All of it runs in the browser: where somebody
 // is or wants to go is never sent and never stored. A link holds the two ends, but never the live location.
+import { iconSvg } from './icons.js';
 import { num, onLang, t } from './i18n.js';
 import { attach, buildNetwork, distanceToNetwork, nearest, plan, pointAt, quickest, reach } from './route.js';
-import { awake, button as bigButton, go, make, onTab, phone, setFull, share, speak, store, where } from './shell.js';
+import { awake, button as bigButton, go, goesOn, make, onTab, phone, setFull, share, speak, store, webPage, where } from './shell.js';
 import { icon } from './today.js';
 
 const OFF_ROUTE = 80;                    // m from the route: twice in a row, and it is planned again
@@ -109,7 +110,8 @@ export function startPlanner(live) {
   const drawn = [];
   function erase() { for (const o of drawn.splice(0)) { ctx.scene.remove(o); o.geometry.dispose(); } ctx.removeMarkers('route'); ctx.redraw(); }
   const mats = {};
-  const mat = (name, color, width, dash, pull) => (mats[name] ??= ctx.under(ctx.lineMaterial(color, width, dash, pull)));
+  // wider than any slope, at every zoom: plus px more for the band around it
+  const GROW = [6, 34, 11], mat = (name, color, plus, dash, pull, grow = GROW) => (mats[name] ??= ctx.lineMaterial(color, 7 + plus, dash, pull, { grow, part: 'route', plus }));
   function line(segments, material, order) {
     if (!segments.length) return;
     const g = new ctx.LineSegmentsGeometry();
@@ -135,17 +137,19 @@ export function startPlanner(live) {
   function draw() {
     erase();
     const r = chosen();
+    ctx.dim(!!(S.open && r));               // the route has to stand out from the slopes beside it
+    live.api.signs?.mark(S.open && r ? r.legs.map((g) => g.fi) : []);
     if (!S.open) return;
     if (ready(S.from) && !S.from.me) flag([S.from.x, S.from.y, S.from.h], 'rt-start', t('route.flagFrom'));
     if (S.to) flag([S.to.x, S.to.y, S.to.h], 'rt-goal', t('route.flagTo'));
     if (!r) return;
     const step = r.steps[S.step];
-    if (step) line(segments(step.legs), mat('step', '#FFD34D', 19, null, 0.9935), 33);
-    line(segments(r.legs.filter((g) => g.kind !== 'walk')), mat('band', '#FFFFFF', 12, null, 0.993), 34);
-    line(segments(r.legs.filter((g) => g.kind === 'walk')), mat('walkBand', '#FFFFFF', 9, null, 0.993), 34);
-    line(segments(r.legs.filter((g) => g.kind === 'walk')), mat('walk', '#5B21B6', 5, [3, 7], 0.9925), 35);
-    line(segments(r.legs.filter((g) => g.kind === 'lift')), mat('lift', '#1B1B1B', 6, null, 0.9925), 35);
-    LEVEL_LAYER.forEach((l, k) => line(segments(r.legs.filter((g) => g.kind === 'ski' && g.level === k)), mat(l, LAYERS[l].color, 7, null, 0.9925), 36));
+    if (step) line(segments(step.legs), mat('step', '#FFD34D', 13, null, 0.9935), 33);
+    line(segments(r.legs.filter((g) => g.kind !== 'walk')), mat('band', '#FFFFFF', 5, null, 0.993), 34);
+    line(segments(r.legs.filter((g) => g.kind === 'walk')), mat('walkBand', '#FFFFFF', 4, null, 0.993, [5, 16, 6]), 34);
+    line(segments(r.legs.filter((g) => g.kind === 'walk')), mat('walk', '#0B6E6E', 0, [0.7, 1.3], 0.9925, [5, 16, 6]), 35);
+    line(segments(r.legs.filter((g) => g.kind === 'lift')), mat('lift', LAYERS.lift_chair.color, -1.5, null, 0.9925), 35);
+    LEVEL_LAYER.forEach((l, k) => line(segments(r.legs.filter((g) => g.kind === 'ski' && g.level === k)), mat(l, LAYERS[l].color, 0, null, 0.9925), 36));
     ctx.redraw();
   }
   const everyPoint = (legs) => legs.flatMap(points);
@@ -167,7 +171,7 @@ export function startPlanner(live) {
     if (!open) { stopPicking(); S.kind = S.typing = S.choose = null; }
     fold(false);
     ctx.viewShift(); ctx.measureUi();
-    if (open) { network(); $('panel').classList.remove('open'); $('layersBtn').setAttribute('aria-expanded', 'false'); if (!quiet) search(); } else erase();
+    if (open) { network(); $('panel').classList.remove('open'); $('layersBtn').setAttribute('aria-expanded', 'false'); if (!quiet) search(); } else draw();
     ctx.saveState();
   }
   // the app's button says what it brings: the map, the route again, or the end of pointing
@@ -231,7 +235,7 @@ export function startPlanner(live) {
     for (const w of ['from', 'to']) { const el = $(w === 'from' ? 'rtFrom' : 'rtTo'); if (document.activeElement !== el || S[w]) el.value = label(S[w]); }
     $('rtSwap').disabled = !S.from && !S.to;
     $('rtMe').hidden = !!S.from;
-    $('rtOptsNow').textContent = [`${t('route.pace')}: ${t(`route.${S.pace}`)}`, S.noDrag && t('route.noDrag'), S.now && t('route.onlyNow')].filter(Boolean).join(' · ');
+    $('rtOptsNow').textContent = [`${t('route.pace')}: ${t(`route.${S.pace}`)}`, S.noDrag && t('route.noDrag'), S.now && !live.plain && t('route.onlyNow')].filter(Boolean).join(' · ');
     const out = [], msg = $('rtMsg');
     msg.replaceChildren();
     if (S.picking) {
@@ -317,7 +321,7 @@ export function startPlanner(live) {
       return { title: s.name || (s.number ? t('route.slopeNo', { n: s.number }) : t('route.link')), detail: `${colour(s.level)}, ${s.drop > 4 ? t('route.ski', { m: far(s.m), drop: metres(s.drop) }) : t('route.skiFlat', { m: far(s.m) })}`, sign };
     }
     const sign = make('span', `sign s-${s.kind}`);
-    sign.append(svg(s.kind, 18));
+    sign.append(s.kind === 'lift' ? iconSvg(`l-${s.type}`, LAYERS.lift_chair.color, 32) : svg(s.kind, 18));
     if (s.kind === 'walk') return { title: t('route.walk'), detail: s.climb > 4 ? t('route.walkUp', { m: far(s.m), h: metres(s.climb) }) : far(s.m), sign };
     const lift = s.legs.find((g) => g.kind === 'lift') || s, type = t(`lift.${s.type}`), way = s.up ? 'up' : 'down';
     const later = !allOpen() && lift.wait > 1800 ? objs.get(s.id)?.eff.opens : null;
@@ -441,7 +445,7 @@ export function startPlanner(live) {
     for (const { place, t: s, ski } of S.allHuts ? list : list.slice(0, 6)) {
       const f = features[place.fi], b = bigButton('', '', () => setEnd('to', placeOf(place.fi))), i = make('span', 'ico');
       const harder = ski.map((m, k) => (k > S.max && m >= 5 ? `${far(m)} ${colour(k)}` : '')).filter(Boolean).join(', '), note = harder ? t('route.with', { what: harder }) : small(place);
-      i.append(ctx.swatch(f.l, 34));
+      i.append(ctx.picture(place.fi, 34));
       b.append(i, make('b', '', ctx.nameOf(f)), make('span', 'val', time(s)));
       if (note) b.append(make('small', harder ? 'hard' : '', note));
       const li = make('li'); li.append(b); ul.append(li);
@@ -502,7 +506,7 @@ export function startPlanner(live) {
       if (goAfter && ready(S.from) && S.from.me) { goAfter = false; guide(true); }
     }
     app.replaceChildren(...out);
-    $('rtOptsNow').textContent = [`${t('route.pace')}: ${t(`route.${S.pace}`)}`, S.noDrag && t('route.noDrag'), S.now && t('route.onlyNow')].filter(Boolean).join(' · ');
+    $('rtOptsNow').textContent = [`${t('route.pace')}: ${t(`route.${S.pace}`)}`, S.noDrag && t('route.noDrag'), S.now && !live.plain && t('route.onlyNow')].filter(Boolean).join(' · ');
     topLine();
   }
   let goAfter = false;
@@ -520,13 +524,13 @@ export function startPlanner(live) {
     if (S.go === on) return;
     S.go = on;
     root.toggleAttribute('data-go', on);
-    awake(on);
+    awake(on); goesOn('guide', on);
     $('rtGo').hidden = !on;
     if (on) {
       S.folded = false; S.step = -1;
       locate?.api.follow(1100);
       guided(true);
-      if (!nav) { S.go = false; root.removeAttribute('data-go'); $('rtGo').hidden = true; awake(false); return; }
+      if (!nav) { S.go = false; root.removeAttribute('data-go'); $('rtGo').hidden = true; awake(false); goesOn('guide', false); return; }
     } else if (S.open) requestAnimationFrame(() => { ctx.viewShift(); ctx.measureUi(); if (chosen()) fly(); });
   }
   const spoken = (s) => { const w = words(s), m = s.kind === 'lift' ? '' : far(s.m); return [s.kind === 'ski' ? (s.number ? t('route.slopeNo', { n: s.number }) : w.title) : w.title, s.kind === 'ski' ? colour(s.level) : s.kind === 'lift' ? t(`lift.${s.type}`) : '', m].filter(Boolean).join(', '); };
@@ -621,7 +625,7 @@ export function startPlanner(live) {
       input.setAttribute('aria-expanded', 'true');
       if (items.length && q.length > 1) move(0);
     }
-    const item = (fi) => ({ name: /^slope_/.test(features[fi].l) ? slopeText(features[fi]) : ctx.nameOf(features[fi]), kind: ctx.layerLabel(features[fi].l), icon: ctx.swatch(features[fi].l, 20), pick: () => setEnd(which, placeOf(fi)) });
+    const item = (fi) => ({ name: /^slope_/.test(features[fi].l) ? slopeText(features[fi]) : ctx.nameOf(features[fi]), kind: ctx.layerLabel(features[fi].l), icon: ctx.picture(fi, 24), pick: () => setEnd(which, placeOf(fi)) });
     input.addEventListener('focus', () => { input.select(); if (!S[which]) open(); });
     input.addEventListener('input', () => { if (S[which]) { S[which] = null; S.found = null; nav = null; draw(); render(); } open(); });
     input.addEventListener('blur', () => { close(); input.value = label(S[which]); });
@@ -666,6 +670,7 @@ export function startPlanner(live) {
   for (const r of document.querySelectorAll('input[name=rtMax]')) r.addEventListener('change', () => { S.max = +r.value; again(); });
   for (const r of document.querySelectorAll('input[name=rtPace]')) r.addEventListener('change', () => { S.pace = r.value; again(); });
   $('rtNoDrag').addEventListener('change', (e) => { S.noDrag = e.target.checked; again(); });
+  $('rtNow').closest('label').hidden = !!live.plain;           // without a status there is nothing to choose
   $('rtNow').addEventListener('change', (e) => { S.now = e.target.checked; again(); });
 
   // the card of a place, a slope, a lift or a point: route from here, route to here
@@ -690,7 +695,7 @@ export function startPlanner(live) {
     return best >= 0 ? placeOf(best) : { x, y, h: H(x, y) };
   }
   async function copyLink(b) {
-    const link = `${location.origin}${location.pathname}${location.search}#${ctx.linkHash()}`;
+    const link = `${webPage()}#${ctx.linkHash()}`;
     try { await navigator.clipboard.writeText(link); b.textContent = t('route.copied'); setTimeout(() => { b.textContent = t('route.copy'); }, 2500); } catch {
       const p = make('p', 'rt-link', `${t('route.copyBy')} `), i = make('input');       // a frame may refuse the clipboard
       i.readOnly = true; i.value = link; i.setAttribute('aria-label', t('route.copyBy'));

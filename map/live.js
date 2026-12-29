@@ -3,7 +3,8 @@
 // by tools/live/update_live.py, and asks for new status every 60 s while the page is visible.
 // app.js hands over what it needs in ctx. The text is in lang/<code>.json (i18n.js).
 import { t, onLang, num, swissDate } from './i18n.js';
-import { keepOffline, store } from './shell.js';
+import { CONFIG, keepOffline, liveFile, store } from './shell.js';
+import { lamp, signFor, startSigns } from './signs.js';
 
 const RESORT = 'Arosa Lenzerheide';
 const LIFT_L = new Set(['lift_cable_car', 'lift_gondola', 'lift_chair', 'lift_drag', 'lift_carpet', 'lift_funicular']);
@@ -46,9 +47,10 @@ export function parseClock(s) {
 export async function startLive(ctx) {
   const { features, on } = ctx;
   const $ = (id) => document.getElementById(id);
-  let live = null, anim = null, snow = null, sky = null, planner = null;          // the parts that move, the snow, the weather, the routes (below)
+  let live = null, anim = null, snow = null, sky = null, planner = null, signs = null;    // the parts that move, the snow, the weather, the routes, the signs (below)
   const stats = { unmatched: 0, applied: 0 };
-  ctx.aboutSources?.push({ what: 'lift and slope status, opening hours', data: 'a demo feed made for this prototype (live/status.json), not the real status', licence: 'made up for the demo' });   // translated as data (term)
+  const plain = CONFIG.feed === 'none';                  // nobody says what is open: no states, no queues, no closing times
+  if (!plain) ctx.aboutSources?.push({ what: 'lift and slope status, opening hours', data: 'a demo feed made for this prototype (live/status.json), not the real status', licence: 'made up for the demo' });   // translated as data (term)
 
   // ---------------------------------------------------------------- the map's lifts, slopes and trails
   const objs = new Map();
@@ -101,11 +103,11 @@ export async function startLive(ctx) {
   // ---------------------------------------------------------------- the feed
   let feed = null, source = null, fetchedAt = 0, failed = false, scenarios = [];
   const settings = {
-    status: true, onlyOpen: false,
+    status: !plain, onlyOpen: false,
     anim: !ctx.reduceMotion && !ctx.params.has('still'), weather: false, snow: true,
   };
   async function getJSON(name) {
-    const res = await fetch(new URL(name, ctx.LIVE), { cache: 'no-store' });
+    const res = await liveFile(name, 'no-store');
     if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
     return res.json();
   }
@@ -133,6 +135,7 @@ export async function startLive(ctx) {
   }
   async function load(name = source) {
     source = name;
+    if (plain) { fetchedAt = Date.now(); if (fixed != null) setClock(fixed, false); useFeed(null); return; }
     try {
       const d = await getJSON(name ? `demo/${name}.json` : 'status.json');
       failed = false;
@@ -152,6 +155,7 @@ export async function startLive(ctx) {
   let dayOpen = 0, dayClose = 24 * 60;
   function effective(o, t) {
     const r = o.rec;
+    if (plain) return { s: 'open' };        // drawn like that, and never said
     if (!feed || !r) return { s: 'unknown' };
     let s = STATES.has(r.state) ? r.state : 'unknown';
     if (o.kind !== 'lift' && (s === 'hold' || s === 'later')) s = 'closed';
@@ -189,7 +193,7 @@ export async function startLive(ctx) {
     }
     if (dayOpen > dayClose) { dayOpen = 8 * 60 + 30; dayClose = 16 * 60 + 30; }
     let sig = `${settings.status}${settings.onlyOpen}`;
-    for (const o of objs.values()) { o.eff = effective(o, tm); sig += o.eff.s[0]; }
+    for (const o of objs.values()) { o.eff = effective(o, tm); sig += o.eff.s[0] + (o.eff.wait ?? ''); }
     stats.applied++;
     summary(now);
     planner?.refresh();
@@ -197,48 +201,13 @@ export async function startLive(ctx) {
     if (sig === lastSig && !force) return;
     lastSig = sig;
     for (const id of statusLayers) ctx.restyle(id, (fi) => (objOf[fi] ? styleOf(objOf[fi]) : settings.status ? 'grey' : 'normal'));
-    markers();
+    signs?.update();
     anim?.update();
     snow?.update();
     if ($('list').open) fillList();
     const sel = ctx.selected();
     if (sel >= 0) cardStatus(sel);
     ctx.redraw();
-  }
-
-  // ---------------------------------------------------------------- markers: on hold, opens later, unknown
-  const svgNS = 'http://www.w3.org/2000/svg';
-  function badge(s, o) {
-    const el = document.createElement('span');
-    el.className = `st st-${s}`;
-    el.setAttribute('aria-hidden', 'true');
-    if (s === 'hold') {
-      const svg = document.createElementNS(svgNS, 'svg');
-      svg.setAttribute('viewBox', '0 0 12 12'); svg.setAttribute('width', 12); svg.setAttribute('height', 12);
-      for (const x of [2.5, 7]) {
-        const r = document.createElementNS(svgNS, 'rect');
-        r.setAttribute('x', x); r.setAttribute('y', 2); r.setAttribute('width', 2.6); r.setAttribute('height', 8); r.setAttribute('fill', '#fff');
-        svg.appendChild(r);
-      }
-      el.appendChild(svg);
-    } else if (s === 'later') el.textContent = o.eff.opens || '…';
-    else el.textContent = '?';
-    return el;
-  }
-  function markers() {
-    ctx.removeMarkers('status');
-    if (!settings.status) return;
-    for (const o of objs.values()) {
-      if (o.kind !== 'lift') continue;
-      const s = o.eff.s;
-      if (s !== 'hold' && s !== 'later' && s !== 'unknown') continue;
-      if (settings.onlyOpen) continue;
-      const el = badge(s, o);
-      const w = s === 'later' ? 44 : 22;
-      ctx.addMarker({ el, fi: o.feats[0], l: features[o.feats[0]].l, x: o.mid[0], y: o.mid[1], z: o.mid[2] + 4,
-        w, h: 20, prio: 9500 + (s === 'unknown' ? 0 : 100), tag: 'status', maxDist: s === 'unknown' ? 16000 : 0,
-        tip: s === 'later' && o.eff.opens ? t('state.opensAt', { time: o.eff.opens }) : LABEL(s) });
-    }
   }
 
   // ---------------------------------------------------------------- the bar at the top
@@ -264,7 +233,8 @@ export async function startLive(ctx) {
       else parts.push(t('bar.km', { open: num(c.kmOpen), total: num(c.km) }));
       parts.push(demo ? t(demo.clock ? 'bar.demoClock' : 'bar.now', { time: swissHM(now) }) : t('bar.updated', { time: swissHM(Date.parse(feed.updated)) }));
     }
-    $('liveSummary').textContent = feed ? parts.join(' · ') : t('bar.none');
+    $('liveSummary').textContent = feed ? parts.join(' · ') : t(plain ? 'plain.text' : 'bar.none');
+    $('onlyOpen').hidden = plain;
     let warn = '';
     if (!feed) warn = failed ? t('warn.failed') : '';
     else if (!demo && Date.now() - Date.parse(feed.updated) > STALE_MS) warn = t('warn.stale', { day: swissDay(Date.parse(feed.updated)), time: swissHM(Date.parse(feed.updated)) });
@@ -344,13 +314,13 @@ export async function startLive(ctx) {
     return [o.number ? t('list.number', { n: o.number }) : '', d, o.length ? `${num(o.length / 1000, 1)}\u00a0km` : ''].filter(Boolean).join(', ');
   }
   function fillList() {
-    const list = [...objs.values()].filter((o) => o.kind === tab && (o.rec || (o.kind === 'lift' && o.sa === RESORT)));
+    const list = [...objs.values()].filter((o) => o.kind === tab && (plain ? o.sa === RESORT || (o.kind === 'trail' && o.name) : o.rec || (o.kind === 'lift' && o.sa === RESORT)));
     const shown = settings.onlyOpen ? list.filter((o) => o.eff.s === 'open') : list;
     const c = counts();
     $('listSummary').textContent = feed
       ? [t('bar.lifts', { open: c.open, lifts: c.lifts }), t('bar.km', { open: num(c.kmOpen), total: num(c.km) }),
         feed.demo ? t('live.demo') : '', settings.onlyOpen ? t('list.onlyOpen') : ''].filter(Boolean).join(' · ')
-      : t('bar.none');
+      : t(plain ? 'plain.text' : 'bar.none');
     const body = [];
     for (const side of SIDES) {
       const rows = shown.filter((o) => o.side === side).sort((a, b) => rowName(a).localeCompare(rowName(b), 'de'));
@@ -360,14 +330,15 @@ export async function startLive(ctx) {
       for (const o of rows) {
         const li = document.createElement('li');
         const b = document.createElement('button');
-        b.type = 'button';
+        b.type = 'button'; b.dataset.id = o.id;
         const [head, detail] = stateText(o);
         const nm = document.createElement('span'); nm.className = 'l-name'; nm.textContent = rowName(o);
         const kd = document.createElement('span'); kd.className = 'l-kind'; kd.textContent = rowKind(o);
         const st = document.createElement('span'); st.className = `pill st-${o.eff.s}`; st.textContent = head;
         const dt = document.createElement('span'); dt.className = 'l-detail'; dt.textContent = detail;
-        b.append(nm, st, kd, dt);
-        b.setAttribute('aria-label', `${rowName(o)}, ${rowKind(o)}: ${head}${detail ? `, ${detail}` : ''}. ${t('list.show')}`);
+        const sg = document.createElement('span'); sg.className = 'l-sign'; sg.append(signFor(features[o.feats[0]], 28) || ctx.swatch(o.layer, 24));
+        b.append(sg, nm, ...(plain ? [kd] : [st, kd, dt]));
+        b.setAttribute('aria-label', `${rowName(o)}, ${rowKind(o)}${plain ? '' : `: ${head}${detail ? `, ${detail}` : ''}`}. ${t('list.show')}`);
         b.addEventListener('click', () => {
           $('list').close();
           ctx.go('map');
@@ -428,17 +399,17 @@ export async function startLive(ctx) {
       rows.appendChild(row);
       return row;
     };
-    sw('lvStatus', 'live.status', null, 'status');
+    if (!plain) sw('lvStatus', 'live.status', null, 'status');
     const key = document.createElement('ul'); key.className = 'st-key';
     for (const s of ['open', 'closed', 'hold', 'later', 'unknown']) {
       const li = document.createElement('li');
       const line = document.createElement('span'); line.className = `key-line k-${s}`;
       li.appendChild(line);
-      if (s === 'hold' || s === 'later' || s === 'unknown') li.appendChild(badge(s, { eff: { opens: '10:30' } }));
+      li.appendChild(s === 'later' ? Object.assign(document.createElement('i'), { className: 'at', textContent: '10:30' }) : lamp(s));
       li.appendChild(tx('span', `key.${s}`));
       key.appendChild(li);
     }
-    rows.appendChild(key);
+    if (!plain) rows.appendChild(key);
     sw('lvAnim', 'live.anim', 'live.animNote', 'anim');
     sw('lvSnow', 'live.snow', 'live.snowNote', 'snow', false);
     sw('lvWeather', 'live.weather', 'live.weatherNote', 'weather');
@@ -479,11 +450,12 @@ export async function startLive(ctx) {
       return out;
     },
   };
-  live = { ctx, objs, objOf, settings, simNow, feed: () => feed, effective, api, swissMinutes, swissHM, stateText, day: () => ({ open: dayOpen, close: dayClose }), sky: () => sky, today: null };
+  live = { plain, ctx, objs, objOf, settings, simNow, feed: () => feed, effective, api, swissMinutes, swissHM, stateText, day: () => ({ open: dayOpen, close: dayClose }), sky: () => sky, today: null };
+  try { signs = startSigns(live); } catch (e) { console.error('signs', e); }
   try { anim = (await import('./anim.js')).startAnim(live); } catch (e) { console.error('animation', e); }
   try { snow = (await import('./snow.js')).startSnow(live); } catch (e) { console.error('snow', e); }
   try { sky = (await import('./sky.js')).startSky(live); } catch (e) { console.error('weather', e); }
-  api.anim = anim?.api; api.snow = snow?.api; api.sky = sky?.api;
+  api.anim = anim?.api; api.snow = snow?.api; api.sky = sky?.api; api.signs = signs?.api;
 
   // ---------------------------------------------------------------- start
   try { scenarios = await getJSON('demo/index.json'); } catch { scenarios = []; }

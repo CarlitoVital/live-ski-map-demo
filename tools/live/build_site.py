@@ -6,7 +6,7 @@ Copies map/ (the page, its data and the live files) into the folder. The copy's 
 not to list it: the demo is not the resort's map, and should not be offered as one. Fails if a live file is
 missing or does not read as JSON. It writes the version of the code and of the data (a hash of the files) and
 the list of the code into sw.js, so that a phone that keeps the app takes a new version whole. While <meta name="author"> in map/index.html is empty or a [placeholder],
-the page names nobody, and this says so. Standard library only, so it runs anywhere the job runs.
+the pages name nobody, and this says so; with a name there, the privacy page has it too. Standard library only, so it runs anywhere the job runs.
 """
 import hashlib
 import json
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MAP = ROOT / "map"
 NEED = ["index.html", "app.js", "live.js", "route.js", "planner.js", "locate.js", "shell.js", "today.js", "geo.js",
-        "style.css", "app.css", "sw.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "data/manifest.json", "data/features.json",
+        "look.js", "signs.js", "privacy.html", "style.css", "app.css", "sw.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "data/manifest.json", "data/features.json",
         "live/status.json", "live/weather.json", "live/snow.json", "live/snow.webp", "lang/en.json", "lang/de.json"]
 JSON = ["manifest.webmanifest", "data/manifest.json", "live/status.json", "live/weather.json", "live/snow.json", "lang/en.json", "lang/de.json"]
 NOINDEX = '<meta name="robots" content="noindex">'
@@ -69,6 +69,12 @@ def main(dest):
     html = re.sub(r'<meta name="claude:search"[^>]*>\n', "", html)                # only for the copy on claude.ai
     html, unnamed = re.subn(r'<meta name="author" content="\s*(?:\[[^"]*\])?\s*">\n', "", html)
     page.write_text(html, encoding="utf-8")
+    name = re.search(r'<meta name="author" content="([^"]+)">', html)              # as it stands there, so already escaped
+    privacy = dest / "privacy.html"
+    text = privacy.read_text(encoding="utf-8")
+    for label in ("Verantwortlich", "Responsible"):                                 # the page's order: German, English
+        text = text.replace('<p class="who"></p>\n  ', f'<p class="who">{label}: {name.group(1)}</p>\n  ' if name else "", 1)
+    privacy.write_text(text.replace('<meta charset="utf-8">\n', '<meta charset="utf-8">\n' + NOINDEX + "\n", 1), encoding="utf-8")
     (dest / ".nojekyll").write_text("")               # served as it is, also from a branch
     kept = stamp(dest)
 

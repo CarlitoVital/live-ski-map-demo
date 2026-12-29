@@ -15,6 +15,7 @@
 // Data: live/weather.json (tools/live/weather.py, MeteoSwiss open data), or the demo scenario's
 // weather block, which has the same format. The text is in lang/<code>.json (i18n.js).
 
+import { liveFile } from './shell.js';
 import { t, onLang, num, swissDate } from './i18n.js';
 
 const DEG = Math.PI / 180;
@@ -64,7 +65,7 @@ export function startSky(live) {
   const val = (b, key, i, k) => { const r = b[key] && b[key][i]; const v = r ? r[k] : null; return v == null ? null : v; };
   async function loadReal() {
     try {
-      const res = await fetch(new URL('weather.json', ctx.LIVE), { cache: 'no-cache' });
+      const res = await liveFile('weather.json');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const d = await res.json();
       if (!d || !Array.isArray(d.points) || !Array.isArray(d.t) || !d.start) throw new Error('not a forecast');

@@ -66,6 +66,7 @@ export function startAnim(live) {
       [0.09, 0.04, 1.7, -0.13, 0.03, 0.1, DARK], [0.09, 0.04, 1.7, 0.13, 0.03, 0.1, DARK]] },
   };
   const mat = (def) => new THREE.ShaderMaterial({
+    transparent: true,                     // drawn after the lines, so the cabins hang in front of their rope
     uniforms: { pxScale: { value: 0.001 }, minPx: { value: def.minPx || MIN_PX }, size: { value: def.size },
       lightDir: { value: new THREE.Vector3(-0.45, 0.75, -0.48).normalize() },
       fogColor: { value: ctx.terrainMat.uniforms.fogColor.value }, fogDist: { value: 70000 } },

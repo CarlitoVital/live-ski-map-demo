@@ -123,9 +123,6 @@ resort_id,map_id,kind,layers,name,number,ski_area,side,in_resort,counted,length_
 ,ead6928304,slope,slope_easy,SBP Tal - Carmenna Tal,5d,Arosa Lenzerheide,Arosa,yes,,949,1903,2003
 ,e19ecd4c5d,slope,ski_route,Skibob Piste,1a,Arosa Lenzerheide,Arosa,yes,,1854,1887,2214
 ,c087e414cd,slope,slope_difficult,Skiclub Piste,4,Arosa Lenzerheide,Arosa,yes,,1166,2145,2425
-,0ca5e89a6c,slope,ski_route,"Skisafari Tschiertschen, Lenzerheid, Arosa",,,Arosa,yes,,6427,1889,2858
-,18ac6396f9,slope,ski_route,"Skisafari Tschiertschen, Lenzerheid, Arosa",,,Arosa,yes,,983,1824,1944
-,e6602d29a2,slope,ski_route,"Skisafari Tschiertschen, Lenzerheid, Arosa",,,Arosa,yes,,3202,1775,2496
 ,7615369079,slope,slope_easy,Snowpark Tschuggen,,Arosa Lenzerheide,Arosa,yes,,474,1973,2046
 ,54e6dc8dc1,slope,slope_easy,Strada Oberer Teil,5a,Arosa Lenzerheide,Arosa,yes,,314,2197,2273
 ,f47ebc5fc1,slope,slope_easy,Strada Unterer Teil,5c,Arosa Lenzerheide,Arosa,yes,,1138,2002,2197
@@ -277,8 +274,6 @@ resort_id,map_id,kind,layers,name,number,ski_area,side,in_resort,counted,length_
 ,f221eaa33a,slope,slope_easy,Sisseala,55,Arosa Lenzerheide,Lenzerheide,yes,,1563,1982,2163
 ,252fa86740,slope,slope_easy,"Sisseala, Nova-Lavoz","55, 52",Arosa Lenzerheide,Lenzerheide,yes,,10,1981,1982
 ,e6d240a61c,slope,slope_easy,Sissi,54,Arosa Lenzerheide,Lenzerheide,yes,,1791,1644,1913
-,6ac34111ba,slope,ski_route,"Skisafari Tschiertschen, Lenzerheid, Arosa",,,Lenzerheide,yes,,2197,2219,2616
-,bb4012cfa1,slope,ski_route,"Skisafari Tschiertschen, Lenzerheid, Arosa",,,Lenzerheide,yes,,2257,1596,1780
 ,11312b2fce,slope,slope_easy,Skischul-Piste,46,Arosa Lenzerheide,Lenzerheide,yes,,1247,1476,1611
 ,50334acd79,slope,slope_intermediate,Slalomhang Crappa Grossa,27,Arosa Lenzerheide,Lenzerheide,yes,,543,1910,2062
 ,75f14e229a,slope,slope_easy,Slalomhang Crappa Grossa,27,Arosa Lenzerheide,Lenzerheide,yes,,36,1906,1910
@@ -382,10 +377,6 @@ resort_id,map_id,kind,layers,name,number,ski_area,side,in_resort,counted,length_
 ,50d7f3a92b,slope,slope_intermediate,Alpina-Parkplatz,10,Tschiertschen,Lenzerheide,no,,613,1324,1513
 ,6830b63f4f,slope,slope_intermediate,Alpina-Parkplatz,10,Tschiertschen,Lenzerheide,no,,167,1354,1382
 ,9699c6bf1b,slope,slope_difficult,Black Jack,,Tschiertschen,Lenzerheide,no,,613,1954,2167
-,230fc7f256,slope,ski_route,Freeride 1000,,,Lenzerheide,no,,546,1646,1812
-,c7fb4b3087,slope,ski_route,Freeride 1000,,,Lenzerheide,no,,1044,1927,2324
-,d36c5df4c0,slope,ski_route,Freeride 1000,,,Lenzerheide,no,,511,1509,1620
-,78a40d4459,slope,ski_route,Freeride Praden,,,Lenzerheide,no,,2343,1153,1904
 ,985da2f4ba,slope,slope_intermediate,Früehschloucht,6,Tschiertschen,Lenzerheide,no,,2467,1776,2379
 ,08cd0e40af,slope,slope_easy,Furgglis,1,Tschiertschen,Lenzerheide,no,,2053,1664,2030
 ,6fb30f53a9,slope,slope_easy,Furgglis,1,Tschiertschen,Lenzerheide,no,,165,1987,2027
@@ -401,9 +392,6 @@ resort_id,map_id,kind,layers,name,number,ski_area,side,in_resort,counted,length_
 ,b1f762e943,slope,slope_easy,Jochalp,5,Tschiertschen,Lenzerheide,no,,1392,1664,1855
 ,e02e2f34cb,slope,slope_easy,Jochalp,5,Tschiertschen,Lenzerheide,no,,587,1550,1633
 ,f4ccd475be,slope,slope_easy,Jochalp,5,Tschiertschen,Lenzerheide,no,,964,1836,2030
-,515fc24adb,slope,ski_route,"Skisafari Tschiertschen, Lenzerheid, Arosa",,,Lenzerheide,no,,4540,1581,2427
-,a59f0f9388,slope,ski_route,"Skisafari Tschiertschen, Lenzerheid, Arosa",,,Lenzerheide,no,,153,1544,1551
-,df58d8e3f5,slope,ski_route,"Skisafari Tschiertschen, Lenzerheid, Arosa",,,Lenzerheide,no,,457,1547,1596
 ,bc7d35ad46,slope,slope_intermediate,Spina,3,Tschiertschen,Lenzerheide,no,,589,1412,1566
 ,d69b189180,slope,slope_intermediate,Spina,3,Tschiertschen,Lenzerheide,no,,628,1599,1760
 ,3924077478,slope,sled slope_intermediate winter_hike,Spinazman,2,Tschiertschen,Lenzerheide,no,,445,1414,1435

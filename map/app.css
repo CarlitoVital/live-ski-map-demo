@@ -24,6 +24,9 @@
   .demo-tag { display: inline-block; font-size: 14px; padding: 3px 10px; margin: 0; }
   .fine { font-size: 13px; color: var(--muted); } .tiles + .fine { margin-top: 16px !important; }
 
+  /* behind the phone's own clock and battery, where the map reaches under them: an app on the home screen, or from a store */
+  #osBar { position: fixed; z-index: 9; left: 0; right: 0; top: 0; height: env(safe-area-inset-top, 0px); background: color-mix(in srgb, var(--page) 82%, transparent); pointer-events: none; }
+
   /* ------------------------------------------------------------ the bar with the four tabs */
   #bar { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; z-index: 20; left: 0; right: 0; bottom: 0;
     background: var(--box); box-shadow: 0 -1px 0 var(--line), 0 -4px 16px rgba(10, 25, 40, .12); padding-bottom: env(safe-area-inset-bottom); }
@@ -144,7 +147,7 @@
   /* ------------------------------------------------------------ the map's tab */
   #strip { position: fixed; z-index: 10; left: 8px; right: calc(8px + var(--bar-w)); top: calc(8px + env(safe-area-inset-top)); display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px; gap: 8px; }
   #strip button { min-height: 72px; padding: 0; border: 0; border-radius: 18px; background: var(--box); box-shadow: var(--shadow); color: var(--ink); }
-  #stripBtn { text-align: left; padding: 6px 14px; display: grid; align-content: center; } #stripBtn b { font-size: 17px; line-height: 1.2; } #stripBtn small { font-size: 13.5px; color: var(--muted); font-weight: 600; line-height: 1.25; }
+  #strip #stripBtn { text-align: left; padding: 6px 8px 6px 14px; display: grid; align-content: center; } #stripBtn b { font-size: 17px; line-height: 1.2; } #stripBtn small { font-size: 13.5px; color: var(--muted); font-weight: 600; line-height: 1.25; }
   #findBtn { display: grid; place-items: center; color: var(--accent); }
   #top { display: none; }
   .searching #top { display: block; padding: 0; top: 0; left: 0; right: var(--bar-w); }
@@ -159,6 +162,8 @@
   #tools svg { width: 42px; height: 42px; }
   #layersBig { display: grid; align-content: center; justify-items: center; gap: 1px; font-size: 13.5px; font-weight: 700; color: var(--accent) !important; }
   #zoomOut { order: 1; } #zoomIn { order: 2; } #locate { order: 3; } #tools #north, #tools #tilt, #tools #home { display: none; }
+  /* the way back to north, once the map is turned */
+  .turned #tools #north { display: grid; position: fixed; right: calc(8px + var(--bar-w)); top: calc(88px + env(safe-area-inset-top)); width: 64px; height: 64px; } #tools #north svg { width: 34px; height: 34px; }
   #locate { color: var(--accent) !important; } #locate.follow { background: #1A5FC4 !important; color: #fff !important; }
   #layersBtn { display: none; }
   #attrib { padding: 0 10px; bottom: calc(var(--bar-h) + var(--big) + 14px); right: var(--bar-w); background: none; }
@@ -187,19 +192,25 @@
   #cardStatus { gap: 8px 12px; margin: 0; } #cardStatus .st-more { font-size: 14.5px; } .st-detail { font-size: 17px; font-weight: 700; }
   .pill { font-size: 16px; padding: 4px 13px; }
   #cardRows { font-size: 16px; gap: 5px 14px; order: 4; margin: 4px 0; }
-  .card-actions { display: contents; } .card-actions > * { order: 5; }
+  .card-actions { display: contents; } .card-actions > * { order: 5; } .card-actions .app-only { display: inline-flex; }
   .card-actions button, .card-actions a { min-height: var(--row); border-radius: 18px; border-width: 2px; font-size: 18px; font-weight: 800; justify-content: center; text-align: center; padding: 8px 10px; }
   #cardRoute button { padding: 8px 10px; } #cardRoute #cardTo { grid-column: 1 / -1; order: 2; min-height: var(--big); font-size: 21px; color: var(--on); }
   #cardMark[aria-pressed=true] { background: var(--tint); border-color: var(--accent); }
   #cardAlso { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; order: 3 !important; } #cardAlso p { grid-column: 1 / -1; margin: 0; font-weight: 700; font-size: 16px; }
   #cardAlso button { min-height: var(--row); border: 2px solid var(--line); border-radius: 18px; background: var(--box); font-size: 16px; font-weight: 700; padding: 8px; display: flex; align-items: center; gap: 7px; text-align: left; line-height: 1.2; hyphens: auto; overflow-wrap: anywhere; } #cardAlso svg { flex: none; }
-  :root:has(#card:not([hidden])) #tools, :root:has(#card:not([hidden])) #attrib, :root:has(#card:not([hidden])) .wx-bar { display: none; }
+  :root:has(#card:not([hidden])) #tools, :root:has(#card:not([hidden])) #attrib, :root:has(#card:not([hidden])) :is(.wx-bar, #steepKey) { display: none; }
 
   /* the layers */
   #panel { display: none; z-index: 19; top: 0; left: 0; right: var(--bar-w); bottom: var(--bar-h); width: auto; border-radius: 0; padding-top: env(safe-area-inset-top); }
   #panel.open { display: flex; }
-  .panel-head { border-radius: 0; flex-wrap: wrap; gap: 8px; padding: 10px var(--pad); } .panel-head h2 { font-size: 26px; font-weight: 800; }
-  .all { flex: 1 1 100%; order: 2; } .all button { flex: 1; min-height: 64px; font-size: 17px; font-weight: 700; border-radius: 16px; border-width: 2px; }
+  .panel-head { border-radius: 0; gap: 8px; padding: 10px var(--pad); } .panel-head h2 { font-size: 26px; font-weight: 800; }
+  .all { gap: 10px; } .all button { min-height: 64px; padding: 6px 16px; font-size: 17px; font-weight: 700; border-radius: 16px; border-width: 2px; }
+  .views { gap: 10px; padding: 12px var(--pad) 4px; } .views button { min-height: var(--big); border-width: 2px; border-radius: 18px; font-size: 18px; font-weight: 800; gap: 10px; padding: 8px 10px; hyphens: auto; } .views svg { width: 38px; height: 38px; }
+  .views [aria-pressed=true] { background: var(--tint); box-shadow: inset 0 0 0 2px var(--accent); }
+  #lookBox { padding: 6px var(--pad) 10px; } #lookBox .seg { margin-top: 8px; } #lookBox .seg legend { font-size: 19px; padding-bottom: 8px; color: var(--ink); }
+  #lookBox .seg label:first-of-type span { border-left-width: 2px; border-radius: 18px 0 0 18px; } #lookBox .seg label:last-of-type span { border-radius: 0 18px 18px 0; } #lookBox .seg input:checked + span { background: var(--tint); box-shadow: inset 0 0 0 3px var(--accent); }
+  .steep-key { font-size: 14px; } .steep-key li::before { height: 14px; margin-bottom: 5px; }
+  #steepKey { display: grid; position: fixed; z-index: 9; left: 8px; right: calc(8px + var(--bar-w)); bottom: calc(var(--bar-h) + var(--big) + 40px); margin: 0; padding: 9px 10px 7px; border-radius: 16px; background: var(--box); box-shadow: var(--shadow); }
   .only-sheet { display: block; } #panelClose { flex: none; width: 84px; font-size: 38px; }
   .grp-head label { min-height: 64px; font-size: 19px; gap: 14px; } .grp-toggle { width: 72px; height: 64px; font-size: 24px; }
   .row { min-height: 64px; gap: 14px; padding: 4px 6px; border-radius: 14px; } .row .lab { font-size: 18px; font-weight: 600; } .row .cnt { font-size: 15px; }
@@ -215,7 +226,7 @@
   .list-tabs { gap: 8px; border: 0; margin-bottom: 12px; } .list-tabs button { flex: 1; min-height: 72px; font-size: 18px; border: 2px solid var(--line); border-radius: 18px; padding: 8px 4px; }
   .list-tabs button[aria-selected=true] { background: var(--tint); border-color: var(--accent); }
   #listBody h3 { font-size: 20px; margin: 18px 0 8px; } #listBody ul { display: grid; gap: 8px; }
-  #listBody li button { min-height: var(--row); border: 2px solid var(--line); border-radius: 18px; padding: 8px 12px; font-size: 18px; } .l-kind, .l-detail { font-size: 14.5px; } #listBody .l-kind { grid-row: 2; grid-column: 1 / -1; } #listBody .l-detail { grid-row: 3; grid-column: 1 / -1; text-align: left; }
+  #listBody li button { min-height: var(--row); border: 2px solid var(--line); border-radius: 18px; padding: 8px 12px; font-size: 18px; } .l-kind, .l-detail { font-size: 14.5px; } #listBody .l-kind { grid-row: 2; grid-column: 2 / -1; } #listBody .l-detail { grid-row: 3; grid-column: 2 / -1; text-align: left; } .l-sign { grid-row: 1 / 4; }
   #about { font-size: 16px; } #about form button { width: 100%; min-height: var(--big); font-size: 20px; font-weight: 800; border-width: 2px; border-radius: 18px; }
 
   /* ------------------------------------------------------------ the route */
@@ -249,7 +260,7 @@
   .rt-suggs { gap: 10px; margin-top: 12px; } .rt-sugg { background: var(--box); border-width: 2px; border-radius: 20px; padding: 12px 14px; min-height: var(--big); } .rt-sugg:has(input:checked) { box-shadow: inset 0 0 0 3px var(--accent); }
   .rs-head b { font-size: 18.5px; line-height: 1.2; flex: 1; } .rs-min { font-size: 27px; flex: none; } .rs-meta, .rs-words, .rs-hard { font-size: 15px; } .rs-bar { height: 13px; border-radius: 7px; margin: 9px 0 7px; }
   .rt-step { min-height: var(--row); grid-template-columns: 54px minmax(0, 1fr) auto; padding: 8px 6px; border-radius: 16px; background: var(--box); margin-bottom: 8px; } .rt-what b { font-size: 18px; } .rt-what small { font-size: 14.5px; } .rt-t { font-size: 17px; }
-  .sign { width: 50px; height: 50px; font-size: 19px; border-width: 3px; } .sign svg { width: 28px; height: 28px; } .sign.s-lift { border-radius: 14px; }
+  .sign { width: 50px; height: 50px; font-size: 19px; border-width: 3px; } .sign svg { width: 28px; height: 28px; } .sign.s-lift svg { width: 100%; height: 100%; }
   .rt-note { font-size: 14px; } .rt-warn { font-size: 16px; } .rt-link input { height: 64px; font-size: 16px; border-radius: 16px; }
   .rt-flag b { font-size: 16px; padding: 5px 12px; }
 
@@ -264,7 +275,7 @@
   :root:not([data-go]) #rtGo { display: none; } :root[data-go] #rtGo { display: block; }
   :root[data-go] .route-head, :root[data-go] #rtBody { display: none; }
   :root[data-go] #route { background: var(--box); box-shadow: 0 -4px 20px rgba(10, 25, 40, .3); }
-  .go-now { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 0 14px; align-items: center; } .go-now .sign { width: 72px; height: 72px; font-size: 28px; border-width: 4px; grid-row: 1 / 3; } .go-now .sign svg { width: 42px; height: 42px; }
+  .go-now { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 0 14px; align-items: center; } .go-now .sign { width: 72px; height: 72px; font-size: 28px; border-width: 4px; grid-row: 1 / 3; } .go-now .sign svg { width: 42px; height: 42px; } .go-now .sign.s-lift svg { width: 100%; height: 100%; }
   .go-now b { font-size: 25px; line-height: 1.15; font-weight: 800; align-self: end; overflow-wrap: anywhere; } .go-now span.d { font-size: 18px; font-weight: 700; color: var(--muted); align-self: start; }
   .go-next { margin: 10px 0 0; font-size: 17px; font-weight: 700; border-top: 1px solid var(--line); padding-top: 9px; }
   .go-left { margin: 4px 0 0; font-size: 17px; font-weight: 600; color: var(--muted); }
@@ -272,8 +283,8 @@
   .go-btns [aria-pressed=true] { background: var(--tint); border-color: var(--accent); } .go-btns .end-it { color: light-dark(#AE1218, #FF9A93); }
 
   /* what belongs to which tab */
-  :root:has(#panel.open) :is(#tools, #strip, #attrib, .wx-bar, #locMsg) { display: none; }
-  :root:not([data-tab=map]) :is(#strip, #tools, #attrib, #card, #top, .wx-bar), :root[data-sub] :is(#strip, #tools, #attrib, #card, #top, .wx-bar, #locMsg) { display: none; }
+  :root:has(#panel.open) :is(#tools, #strip, #attrib, .wx-bar, #locMsg, #steepKey) { display: none; }
+  :root:not([data-tab=map]) :is(#strip, #tools, #attrib, #card, #top, .wx-bar, #steepKey), :root[data-sub] :is(#strip, #tools, #attrib, #card, #top, .wx-bar, #locMsg, #steepKey) { display: none; }
   :root:not([data-tab=map]):not([data-tab=route]) #locMsg { display: none; }
   :root[data-tab=route][data-go] #tools { display: block; left: auto; bottom: calc(var(--bar-h) + var(--go-h, 250px) + 10px); } :root[data-tab=route][data-go] #tools > :not(#locate) { display: none; } :root[data-tab=route][data-go] #tools #locate { width: 96px; }
   :root:not([data-tab=route]) #route, :root[data-sub] #route { display: none; }

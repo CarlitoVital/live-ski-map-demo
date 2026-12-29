@@ -21,6 +21,7 @@
 <div id="map" role="application" tabindex="0" data-t-attr="aria-label:map.aria" aria-label="3D map of Arosa Lenzerheide. Drag or use the arrow keys to move; right-drag, two fingers or Shift and the arrow keys to rotate and tilt; scroll, pinch or the + and − keys to zoom."></div>
 <div id="pois" aria-live="off"></div>
 <div id="tip" hidden></div>
+<div id="osBar" class="app-only" aria-hidden="true"></div>
 
 <div id="strip" class="app-only">
   <button type="button" id="stripBtn"><b id="stripText"></b><small id="stripMore"></small></button>
@@ -58,11 +59,12 @@
   <div class="panel-head">
     <h2 data-t="layers.title">Layers</h2>
     <div class="all">
-      <button type="button" id="allOn" data-t="layers.allOn">All on</button>
       <button type="button" id="allOff" data-t="layers.allOff">All off</button>
       <button type="button" id="panelClose" class="only-sheet" data-t-attr="aria-label:layers.close" aria-label="Close layers">×</button>
     </div>
   </div>
+  <div id="views" class="views" role="group" data-t-attr="aria-label:view.title" aria-label="What the map shows"></div>
+  <div id="lookBox"></div>
   <div id="liveLegend"></div>
   <div id="legend"></div>
 </aside>
@@ -104,10 +106,11 @@
     </details>
     <p id="rtMsg" role="status"></p>
     <div id="rtOut"></div>
-    <p class="rt-note" data-t="route.note">A suggestion on marked slopes, not safety advice. Follow the signs on the mountain.</p>
+    <p class="rt-note" data-t="route.note" data-t-plain="plain.route">A suggestion on marked slopes, not safety advice. Follow the signs on the mountain.</p>
   </div>
 </section>
 
+<ol id="steepKey" class="steep-key app-only" data-t-attr="aria-label:look.steep" aria-label="By steepness" hidden></ol>
 <div id="tools" role="toolbar" data-t-attr="aria-label:tools.label" aria-label="View">
   <button type="button" id="zoomIn" data-t-attr="title:tools.zoomIn;aria-label:tools.zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
   <button type="button" id="zoomOut" data-t-attr="title:tools.zoomOut;aria-label:tools.zoomOut" title="Zoom out" aria-label="Zoom out">−</button>
@@ -163,6 +166,7 @@
     <a class="call rega" href="tel:1414"><span><b>1414</b><small data-t="sos.1414">Rega: danger to life, avalanche</small></span></a>
     <a class="call rega" href="tel:112"><span><b>112</b><small data-t="sos.112">works on any network</small></span></a>
   </div>
+  <p class="patrol" data-t="sos.note">This app alerts nobody by itself: call. Without any reception a call is not possible either.</p>
   <h2 data-t="sos.here">Where I am</h2>
   <div id="sosPlace" aria-live="polite"></div>
   <p class="patrol" data-t="sos.patrol">The piste rescue's number is on your ski pass.</p>
@@ -211,10 +215,11 @@
 <dialog id="about">
   <h2 data-t="about.title">About this map</h2>
   <p data-t="about.p1">A 3D map of the Arosa Lenzerheide ski area in Graubünden, Switzerland, and the valleys around it (26 × 26 km, Swiss LV95 coordinates), built only from open data. It is not made by the ski area or its operators: lift and slope status, opening hours and timetables can differ. Check them with the operators before you go.</p>
-  <p data-t="about.p2" data-t-unnamed="about.p2Unnamed">A prototype, to show what a live map on the ski area's website could do. The lift and slope status is a demo until the ski area connects its own.</p>
+  <p data-t="about.p2" data-t-unnamed="about.p2Unnamed" data-t-plain="about.p2Plain">A prototype, to show what a live map on the ski area's website could do. The lift and slope status is a demo until the ski area connects its own.</p>
   <ul id="sources"></ul>
-  <p data-t="about.p3">Drag or use the arrow keys to move. Right-drag, Ctrl-drag, two fingers or Shift and the arrow keys to rotate and tilt. Scroll, pinch or + and − to zoom. Click or tap anything for its details. The link in the address bar keeps the view and the layers.</p>
+  <p class="not-app" data-t="about.p3">Drag or use the arrow keys to move. Right-drag, Ctrl-drag, two fingers or Shift and the arrow keys to rotate and tilt. Scroll, pinch or + and − to zoom. Click or tap anything for its details. The link in the address bar keeps the view and the layers.</p>
   <p data-t="about.p4">The route planner uses the marked slopes and the lifts that are open. Its minutes are estimates: skiing at the pace you choose, the ride, and a short wait at each lift. Your location is used only in your browser, after you allow it; it is not sent and not stored.</p>
+  <p><a href="privacy.html" target="_blank" rel="noopener" id="privacyLink" data-t="foot.privacy">Privacy</a></p>
   <form method="dialog"><button type="submit" data-t="about.close">Close</button></form>
 </dialog>
 

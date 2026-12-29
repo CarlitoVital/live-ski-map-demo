@@ -22,11 +22,17 @@ The menu at the top of the map has them too. The typical day runs on the real cl
 | Spring | <https://carlitovital.github.io/live-ski-map-demo/?demo=spring> |
 | Evening | <https://carlitovital.github.io/live-ski-map-demo/?demo=evening> |
 
+## How to read the map
+
+- **Slopes** are blue, red, black and yellow like the signs beside them, with their number. Close up, white arrows point downhill.
+- **Lifts** are violet, a colour no slope has. The lamp on a lift's sign says how it is: a green tick for open, a red cross for closed, an orange pause for on hold, an orange time for opens later. What is closed is grey and dashed.
+- **Layers** has four views (skiing, sledging and hiking, travel and villages, all of it), and the slopes coloured by steepness instead: [for example here](https://carlitovital.github.io/live-ski-map-demo/?clock=11:00#look=steep).
+
 ## The app on the phone
 
 Open [the demo](https://carlitovital.github.io/live-ski-map-demo/) on a phone: there it is an app, with four big tabs and buttons made for gloves. In the browser's menu, "Add to Home screen" gives it its own icon, and once loaded it also starts without a network. It shows the open lifts and the queues (made up here), when to set off for home at the latest, and an emergency page. **The emergency numbers are real:** 144, 1414 and 112 call for help.
 
-The phone keeps your settings, your home, marked lifts, a meeting point and the day's sums, but no position. Settings > "Delete all of it" removes everything.
+The phone keeps your settings, your home, marked lifts, a meeting point and the day's sums, but no position. Settings > "Delete all of it" removes everything. The [privacy page](https://carlitovital.github.io/live-ski-map-demo/privacy.html) says it in full.
 
 ## The route planner
 

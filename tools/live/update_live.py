@@ -97,7 +97,7 @@ def load_objects():
     F = json.loads((MAP / "data" / "features.json").read_text())
     objs = {}
     for f in F["features"]:
-        if "id" not in f:
+        if "id" not in f or f["l"] == "freeride":       # tours nobody marks or secures: the resort says nothing about them
             continue
         o = objs.setdefault(f["id"], {"id": f["id"], "layers": [], "name": f["n"], "sa": f.get("sa"),
                                       "number": info(f, "Number"), "length": 0.0, "pts": [], "outline": True})

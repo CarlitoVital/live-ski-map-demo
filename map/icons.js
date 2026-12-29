@@ -20,8 +20,25 @@ const glyph = {
   ev: `<path d="M13.4 3.8L7 13.2h4.3l-1.2 7 6.5-9.6h-4.3z"/>`,
   hotel: `<path d="M7.5 5.5h2.6v5.2h3.8V5.5h2.6v13h-2.6v-5.4h-3.8v5.4H7.5z"/>`,
   viewpoint: `<path d="M3.6 12s3.2-5.4 8.4-5.4 8.4 5.4 8.4 5.4-3.2 5.4-8.4 5.4S3.6 12 3.6 12z"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/>`,
+  sled: `<path d="M5.4 12.6h9.4M7.6 12.6v3.6M13.4 12.6v3.6M4.4 16.4h11.4c2.4 0 3.8-1.6 3.8-4" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`,
+  layers: `<path d="M12 5l7 3.7-7 3.7-7-3.7z"/><path d="M5.6 12.2L12 15.6l6.4-3.4M5.6 15.4L12 18.8l6.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`,
   snowpark: `<path d="M12 4l2.2 4.8 5.2.5-3.9 3.5 1.1 5.2L12 15.4 7.4 18l1.1-5.2-3.9-3.5 5.2-.5z"/>`,
 };
+
+// The lifts, by their OpenSkiMap type: what one sees when one looks for the lift. l(d, w): a line, w wide
+const l = (d, w) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const rope = l('M3.8 6.6L20.2 4.2', 1.4);
+const lift = {
+  cable_car: `${rope}${l('M12 5.4v4.4', 1.7)}<path d="M5.4 9.8h13.2a1.5 1.5 0 0 1 1.5 1.5v5.6a2.3 2.3 0 0 1-2.3 2.3H6.2a2.3 2.3 0 0 1-2.3-2.3v-5.6a1.5 1.5 0 0 1 1.5-1.5zm.5 1.9v3.2h3.3v-3.2zm4.45 0v3.2h3.3v-3.2zm4.45 0v3.2h3.3v-3.2z" fill-rule="evenodd"/>`,
+  gondola: `${rope}${l('M12 5.4v3.6', 1.7)}<path d="M9 8.8h6a2.2 2.2 0 0 1 2.2 1.9l.7 5.3a2.8 2.8 0 0 1-2.8 3.2H8.9A2.8 2.8 0 0 1 6.1 16l.7-5.3A2.2 2.2 0 0 1 9 8.8zm-.1 2l-.5 3.7h7.2l-.5-3.7z" fill-rule="evenodd"/>`,
+  chair_lift: `${rope}${l('M15.6 5v9.4a2.6 2.6 0 0 1-2.6 2.6H9', 1.7)}<circle cx="9.9" cy="8.9" r="1.9"/>${l('M9.9 12v2.5H6.6v3.9', 2.3)}`,
+  't-bar': `${l('M12 4.6v11', 1.9)}${l('M5.6 15.2c1 2.6 4.6 2.9 6.4.5 1.8 2.4 5.4 2.1 6.4-.5', 2.1)}`,
+  platter: `${l('M12 4.6v10.6', 1.9)}<ellipse cx="12" cy="17" rx="5.2" ry="2.4"/>`,
+  rope_tow: `${l('M3.8 16.6L20.2 8.6', 1.9)}${l('M8 11.4v6.4M15.6 7.6V14', 1.9)}`,
+  magic_carpet: `<circle cx="11.4" cy="5.9" r="1.9"/>${l('M11.4 9.2v4', 2.5)}${l('M4.2 18.2l15.6-4', 2.7)}`,
+  funicular: `<path d="M5.4 9.4L18.6 5v6.9L5.4 16.4zm2 1.5v2.4l2.6-.9V10zm4-1.3v2.4l2.6-.9V8.7zm3.9-1.3v2.4l1.6-.6V7.8z" fill-rule="evenodd"/>${l('M4 20l16-5.4', 1.6)}`,
+};
+for (const [id, g] of Object.entries(lift)) glyph[`l-${id}`] = g;
 
 const background = {
   food_mountain: '<circle cx="12" cy="12" r="11" fill="currentColor" stroke="#fff" stroke-width="1.5"/>',
@@ -38,7 +55,7 @@ const special = {
   station: '<circle cx="12" cy="12" r="6.5" fill="currentColor" stroke="#fff" stroke-width="2.4"/>',
 };
 
-const round = new Set(['food_mountain', 'cafe', 'info', 'viewpoint', 'medical', 'snowpark', 'ski_school']);
+const round = new Set(['food_mountain', 'cafe', 'info', 'viewpoint', 'medical', 'snowpark', 'ski_school', 'sled', 'layers']);
 
 export function iconSprite() {
   const syms = [];

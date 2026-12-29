@@ -8,6 +8,7 @@
 // Both files come from the job (tools/live/snow.py), once a day. A demo scenario brings its own snow
 // line and leaves the satellite out: the satellite shows today, not the scenario's day.
 
+import { liveFile } from './shell.js';
 import { t, onLang, num, locale } from './i18n.js';
 
 const fmtDay = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -34,7 +35,8 @@ export function startSnow(live) {
   slopeTex.colorSpace = THREE.NoColorSpace;
   U.slopeB.value.set(SB[0], SB[1], SB[2], SB[3]);
   const kx = PX / (SB[2] - SB[0]), ky = PX / (SB[3] - SB[1]);
-  const snowy = (o) => o.kind === 'slope' && o.rec && o.rec.state !== 'closed';   // prepared today
+  // prepared today; where nobody says so, all slopes of the resort
+  const snowy = (o) => o.kind === 'slope' && (live.plain ? !!o.sa : o.rec && o.rec.state !== 'closed');
   let slopeSig = null;
   function drawSlopes() {
     const list = [...objs.values()].filter(snowy);
@@ -50,18 +52,17 @@ export function startSnow(live) {
       g.globalAlpha = a;
       g.lineWidth = w * kx;
       for (const o of list) {
+        g.beginPath();
         for (const fi of o.feats) {
-          const f = features[fi];
-          g.beginPath();
-          for (const p of f._parts) {
+          for (const p of features[fi]._parts) {
             for (let k = 0; k < p.length; k += 3) {
               const X = (p[k] - SB[0]) * kx, Y = (SB[3] - p[k + 1]) * ky;
               if (k) g.lineTo(X, Y); else g.moveTo(X, Y);
             }
           }
-          g.stroke();
-          if (f.ol && a === 1) g.fill('evenodd');      // a piste area: all of it
         }
+        g.stroke();
+        if (features[o.feats[0]].ol && a === 1) g.fill('evenodd');      // a piste area: all of it, but the woods inside
       }
     }
     slopeTex.needsUpdate = true;
@@ -73,10 +74,10 @@ export function startSnow(live) {
     if (loading) return loading;
     loading = (async () => {
       try {
-        const res = await fetch(new URL('snow.json', ctx.LIVE), { cache: 'no-cache' });
+        const res = await liveFile('snow.json');
         if (!res.ok) throw new Error(`snow.json: ${res.status}`);
         const next = await res.json();
-        const img = await fetch(new URL('snow.webp', ctx.LIVE), { cache: 'no-cache' });
+        const img = await liveFile('snow.webp');
         if (!img.ok) throw new Error(`snow.webp: ${img.status}`);
         // through a blob: URL, as the map's textures: some pages may show images only from blob: and data:
         const url = URL.createObjectURL(await img.blob());

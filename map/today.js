@@ -3,7 +3,7 @@
 // out on the phone. It keeps the choices and the sums there, never a position; one leaves only in a message that
 // the visitor sends.
 import { LANGS, lang, num, onLang, placeName, setLang, swissDate, t } from './i18n.js';
-import { addSub, appState, button, fillSub, go, hideToast, install, make, onTab, phone, placeWords, share, store, toast, where } from './shell.js';
+import { CONFIG, addSub, appState, button, fillSub, go, goesOn, hideToast, install, isOn, make, onTab, phone, placeWords, share, store, tell, toast, webPage, where } from './shell.js';
 import { latest, nearest } from './route.js';
 
 const RESERVE = 15, WARN = 45;           // min: kept in hand before the last way home; the first message before that
@@ -96,6 +96,16 @@ export function startToday(live, planner, locate) {
     way = { ...r, here: !!here, from: here ? '' : HOMES.find(([n]) => n === ACROSS[side])[1], last: r.minute, by: r.minute == null || r.always ? null : Math.floor((r.minute - RESERVE) / 5) * 5 };
     return way;
   }
+  // where nobody says when the lifts close: how long the way takes, and no word about how late one may leave
+  const hereNow = () => { const fix = locate.fix(); return fix && !P.away(fix, NEAR) ? P.placeOfMe(fix) : null; };
+  const across = (home) => HOMES.find(([n]) => n === ACROSS[(homePlace(home)?.x || 0) > 1200 ? 'Arosa' : 'Lenzerheide'])[1];
+  let ride = null, rideFor = '';
+  function rideHome(home) {
+    const to = homePlace(home), here = hereNow(), key = [JSON.stringify(home), here ? `${Math.round(here.x / 100)},${Math.round(here.y / 100)}` : '', P.state.max, JSON.stringify(P.options())].join();
+    if (!to) return null;
+    if (key !== rideFor) { rideFor = key; const r = P.quick(here || liftPlace(ACROSS[to.x > 1200 ? 'Arosa' : 'Lenzerheide']), to); ride = r ? Math.max(1, Math.round(r.t / 60)) : null; }
+    return ride;
+  }
   function goHome() {
     const to = homePlace(store.get('home'));
     if (!to) { go('today', 'home'); return; }
@@ -103,7 +113,17 @@ export function startToday(live, planner, locate) {
     P.goTo(to);
   }
   const told = new Set();
+  let planned = '';
+  function planMessage() {
+    if (!CONFIG.app) return;
+    const at = way && way.here && !way.over && !way.always && way.last != null ? way.by : null, key = `${at}`;
+    if (key === planned) return;
+    planned = key;
+    const ms = (m) => live.simNow() + (m - now()) * 60e3;
+    for (const [id, m, text] of [[11, at == null ? null : at - 30, 'home.soonMsg'], [12, at, 'home.nowMsg']]) tell(m != null && m > now() ? t(text, { time: hm(way.by), last: hm(way.last) }) : '', id, m != null && m > now() ? ms(m) : null);
+  }
   function warnHome() {
+    planMessage();
     if (!way || way.over || way.always || !way.here) return;              // only for somebody who is on the mountain
     const m = now(), key = way.last == null ? 'gone' : m >= way.by ? 'now' : m >= way.by - WARN + RESERVE ? 'soon' : '';
     if (!key || told.has(key)) return;
@@ -122,26 +142,33 @@ export function startToday(live, planner, locate) {
     const feed = live.feed(), c = live.api.counts(), m = now(), day = live.day(), closed = !!feed && c.open === 0 && (m >= day.close || m < day.open), w = live.sky()?.brief(), clock = live.swissHM(live.simNow());
     const demo = !!feed?.demo, warn = $('liveWarn').hidden ? '' : $('liveWarn').textContent;
     // the strip over the map says the same in one line
-    $('stripText').textContent = feed ? (closed ? t('today.closed') : t('today.liftsShort', { open: c.open, lifts: c.lifts })) : t('bar.none');
-    $('stripMore').textContent = warn || [demo ? t('live.demo') : '', feed ? t(demo ? 'bar.now' : 'bar.updated', { time: demo ? clock : live.swissHM(Date.parse(feed.updated)) }) : ''].filter(Boolean).join(' · ');
+    $('stripText').textContent = live.plain ? t('plain.short') : feed ? (closed ? t('today.closed') : t('today.liftsShort', { open: c.open, lifts: c.lifts })) : t('bar.none');
+    $('stripMore').textContent = live.plain ? t('plain.boards') : warn || [demo ? t('live.demo') : '', feed ? t(demo ? 'bar.now' : 'bar.updated', { time: demo ? clock : live.swissHM(Date.parse(feed.updated)) }) : ''].filter(Boolean).join(' · ');
     if (where().tab !== 'today') return;
     $('tdDemo').hidden = !demo;
-    if (feed) three('tdLifts', String(c.open), `/${c.lifts}`, t('today.lifts')); else three('tdLifts', '–', '', t('today.lifts'));
+    if (live.plain) three('tdLifts', w?.top?.wind != null ? String(Math.round(w.top.wind)) : '–', '', t('plain.wind'));
+    else if (feed) three('tdLifts', String(c.open), `/${c.lifts}`, t('today.lifts')); else three('tdLifts', '–', '', t('today.lifts'));
     three('tdTemp', w?.top ? deg(w.top.t) : '–', '', w?.top ? w.top.name : t('today.top'));
     const home = store.get('home'), h = wayHome();
     if (!home) three('tdHome', '?', '', t('home.choose'));
+    else if (live.plain) { const min = rideHome(home); three('tdHome', min == null ? '–' : String(min), min == null ? '' : `\u00a0${t('plain.min')}`, t('plain.home')); }
     else if (!h || h.over) three('tdHome', '–', '', t('today.home'));
     else if (h.always) three('tdHome', '✓', '', t('home.any'));
     else if (h.last == null) three('tdHome', '!', '', t('home.goneShort'), 'gone');
     else three('tdHome', hm(h.by), '', h.here ? t('today.home') : t('home.from', { place: h.from }), h.here && m >= h.by - WARN + RESERVE ? 'late' : '');
     const st = $('tdState'), km = t('bar.km', { open: num(c.kmOpen), total: num(c.km) }), when = demo ? t('bar.now', { time: clock }) : feed ? t('bar.updated', { time: live.swissHM(Date.parse(feed.updated)) }) : '';
-    fill(st, make('span', '', feed ? (closed ? t(m >= day.close ? 'bar.closedToday' : 'bar.opensAt', { time: hm(day.open) }) : [km, when].join(' · ')) : t('bar.none')), ...(warn ? [document.createElement('br'), make('span', 'warn', warn)] : []));
+    fill(st, make('span', '', live.plain ? t('plain.text') : feed ? (closed ? t(m >= day.close ? 'bar.closedToday' : 'bar.opensAt', { time: hm(day.open) }) : [km, when].join(' · ')) : t('bar.none')), ...(warn ? [document.createElement('br'), make('span', 'warn', warn)] : []));
     drawMeet(); drawWay(h, home); drawQueues(closed); drawWeather(w);
     const tile = (name, key, fn) => { const b = button('', '', fn); b.append(icon(name), make('span', '', t(key))); return b; };
     fill($('tdTiles'), tile('list', 'today.all', () => $('listBtn').click()), tile('meet', 'meet.title', () => go('today', 'meet')), tile('day', 'day.title', () => go('today', 'day')), tile('gear', 'set.title', () => go('today', 'settings')));
   }
   function drawWay(h, home) {
     const box = $('tdWay');
+    if (live.plain && home) {
+      const min = rideHome(home);
+      fill(box, head('home.way'), make('p', '', homeName(home)), make('p', '', min == null ? t('plain.noWay') : t(hereNow() ? 'plain.wayHere' : 'plain.wayFrom', { min, place: across(home) })), button('main', t('home.go'), goHome));
+      return;
+    }
     if (!home || !h || h.over) { fill(box); return; }
     const p = h.always ? t('home.always') : h.last == null ? t('home.gone') : `${t(h.here ? 'home.byHere' : 'home.byFrom', { time: hm(h.by), place: h.from })} ${h.lift ? t('home.why', { n: RESERVE, last: hm(h.last), lift: h.lift.name || t(`lift.${h.lift.type}`), closes: hm(h.closes) }) : t('home.whyPlain', { n: RESERVE, last: hm(h.last) })}`;
     fill(box, head('home.way'), make('p', '', homeName(home)), make('p', h.last == null ? 'warn' : '', p), ...(h.last == null ? [] : [button('main', t('home.go'), goHome)]));
@@ -227,7 +254,7 @@ export function startToday(live, planner, locate) {
   });
   let waitForFix = false;
   async function send(place, day, time) {
-    const id = place.id || '', link = `${location.origin}${location.pathname}${location.search}#meet=${Math.round(place.x)},${Math.round(place.y)},${day}T${time}${id ? `,${id}` : ''}`;
+    const id = place.id || '', link = `${webPage()}#meet=${Math.round(place.x)},${Math.round(place.y)},${day}T${time}${id ? `,${id}` : ''}`;
     store.set('meet', { x: place.x, y: place.y, h: place.h, id: id || null, day, time });
     M.place = null; M.at = null;
     const done = await share(`${t('meet.message', { place: P.label(place), time: whenText(day, time) })}\n${link}`);
@@ -290,8 +317,10 @@ export function startToday(live, planner, locate) {
     if (names.length || rides) { const box = make('div', 'box'); if (names.length) box.append(make('p', '', t('day.which', { slopes: names.join(', ') }))); if (rides) box.append(make('p', '', Object.entries(s.lifts).map(([id, n]) => `${objs.get(id)?.name || t(`lift.${objs.get(id)?.lift.type}`)}${n > 1 ? ` ×${n}` : ''}`).join(', '))); out.push(box); }
     const days = Object.values(store.get('days', {}));
     if (days.length > 1) out.push(make('p', '', t('day.season', { days: days.length, down: num(Math.round(days.reduce((a, d) => a + d.down, 0))), km: num(days.reduce((a, d) => a + d.m, 0) / 1000, 0) })));
-    out.push(make('p', '', t(locate.fix() ? 'day.note' : 'day.off')));
-    if (!locate.fix()) out.push(button('main', t('day.start'), () => { locate.start(); go('map'); }));
+    const counting = CONFIG.app && isOn('day');
+    out.push(make('p', '', t(CONFIG.app ? (counting ? 'day.noteApp' : 'day.offApp') : locate.fix() ? 'day.note' : 'day.off')));
+    if (counting) out.push(button('plain', t('day.stop'), () => { goesOn('day', false); fillSub(); }));
+    else if (CONFIG.app || !locate.fix()) out.push(button('main', t(CONFIG.app ? 'day.startApp' : 'day.start'), () => { goesOn('day', true); locate.start(); go('map'); }));
     if (s.m > 100) out.push(button(locate.fix() ? 'main' : 'plain', t('day.share'), () => share(t('day.message', { down: num(Math.round(s.down)), km: num(s.m / 1000, 1), lifts: rides, slopes: slopes.length }))));
     body.replaceChildren(...out);
   });
@@ -322,8 +351,20 @@ export function startToday(live, planner, locate) {
       out.push(make('h2', '', t('live.scenario')), make('p', '', t('set.demoNote')));
       out.push(rowsOf([...$('scenario').options].map((o) => { const b = rowButton(null, o.textContent, '', '', async () => { $('scenario').value = o.value; $('scenario').dispatchEvent(new Event('change')); setTimeout(fillSub, 900); }); b.setAttribute('aria-pressed', String(o.selected)); return b; })));
     }
-    out.push(make('h2', '', t('set.data')), make('p', '', t('set.dataNote')), button('plain', t('set.clear'), () => { store.clear(); told.clear(); D.last = null; setSaver(null); toast(t('set.cleared')); fillSub(); }), button('plain', t('foot.about'), () => $('aboutBtn').click()));
+    out.push(make('h2', '', t('set.data')), make('p', '', t('set.dataNote')), button('plain', t('set.clear'), () => { store.clear(); told.clear(); D.last = null; setSaver(null); toast(t('set.cleared')); fillSub(); }), button('plain', t('foot.about'), () => $('aboutBtn').click()), button('plain', t('foot.privacy'), () => go('today', 'privacy')));
+    if (CONFIG.version) out.push(make('p', 'fine', `${CONFIG.name || ''} ${CONFIG.version}`));
     body.replaceChildren(...out);
+  });
+
+  // the privacy page, in the page's language
+  addSub('privacy', 'foot.privacy', async (body) => {
+    body.replaceChildren(make('p', '', t('load.start')));
+    try {
+      const doc = new DOMParser().parseFromString(await (await fetch(new URL('./privacy.html', import.meta.url))).text(), 'text/html');
+      const part = document.importNode(doc.querySelector(`section[lang=${lang()}]`), true);
+      part.querySelectorAll('h1, .other').forEach((x) => x.remove());
+      body.replaceChildren(part);
+    } catch { body.replaceChildren(make('p', '', t('plain.noPage'))); }
   });
 
   // ---------------------------------------------------------------- marked lifts, and a message when one opens or closes
