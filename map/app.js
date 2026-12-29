@@ -8,7 +8,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { iconSprite, iconSvg } from './icons.js';
 import { loadLang, setLang, onLang, applyDom, t, term, exact, placeName, num, lang, pickLang, deviceLang, LANGS } from './i18n.js';
-import { CONFIG, covered, go, make, onTab, phone, store } from './shell.js';
+import { CONFIG, covered, go, make, onTab, phone, store, toast } from './shell.js';
 import { signFor } from './signs.js';
 import { AMBER, ARROWS_FROM, DARK, GREY, STEEP, WHITE, arrowShader, edgeAt, hasArrows, steepness, widthAt } from './look.js';
 
@@ -82,6 +82,13 @@ try {
   dispatchEvent(new Event('skimap-failed'));
   throw e;
 }
+// A phone may take the picture away while the app is in a pocket, and give it back afterwards. three.js then sets itself
+// up again, but everything has to be drawn anew. If it never comes back, only a new start helps.
+let lost = 0;
+const lostFor = () => { if (!lost || document.hidden) return; if (phone()) toast(t('app.lost'), { label: t('app.restart'), fn: () => location.reload(), stay: true }); else location.reload(); };
+renderer.domElement.addEventListener('webglcontextlost', () => { clearTimeout(lost); lost = setTimeout(lostFor, 8000); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { clearTimeout(lost); lost = 0; dispatchEvent(new Event('skimap-redrawn')); dirty = true; });
+document.addEventListener('visibilitychange', () => { if (lost && !document.hidden) { clearTimeout(lost); lost = setTimeout(lostFor, 8000); } });
 const pixels = () => Math.min(devicePixelRatio, store.get('saver') ? 1 : lite ? 1.5 : 2);      // fewer when the battery should last
 renderer.setPixelRatio(pixels());
 renderer.setSize(innerWidth, innerHeight);

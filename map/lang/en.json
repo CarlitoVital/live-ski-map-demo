@@ -216,6 +216,7 @@
     "day.stop": "Stop counting",
     "day.startApp": "Start counting",
     "plain.route": "A suggestion on marked slopes, not safety advice. This map does not know whether they and the lifts are open now: follow the boards and the signs.",
+    "app.lost": "The phone closed the map to save memory.",
     "route.btn": "Route",
     "route.title": "Route planner",
     "route.close": "Close the route planner",

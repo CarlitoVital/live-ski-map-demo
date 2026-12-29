@@ -216,6 +216,7 @@
     "day.stop": "Zählen beenden",
     "day.startApp": "Jetzt zählen",
     "plain.route": "Ein Vorschlag auf markierten Pisten, keine Sicherheitsberatung. Ob sie und die Lifte jetzt offen sind, weiss diese Karte nicht: Achten Sie auf Tafeln und Signale.",
+    "app.lost": "Das Handy hat die Karte geschlossen, um Speicher zu sparen.",
     "route.btn": "Route",
     "route.title": "Routenplaner",
     "route.close": "Routenplaner schliessen",

@@ -239,6 +239,7 @@ export function startSky(live) {
     lastSun.copy(dir);
     stats.shadows++;
   }
+  addEventListener('skimap-redrawn', () => { lastSun.set(0, 0, 0); if (on) update(true); });        // the shadows were in the picture's memory (app.js)
   const cA = new THREE.Color(), cB = new THREE.Color();
   function setLight(b, k, tm) {
     const { el, az } = sunAt(tm.t);
