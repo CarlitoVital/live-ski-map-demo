@@ -80,6 +80,7 @@ export function startSky(live) {
   }
   let asked = false;                       // the app's first page shows the numbers without the layer
   setInterval(() => { if ((on || asked) && !document.hidden) loadReal(); }, RELOAD_MS);
+  addEventListener('skimap-again', (e) => { if (e.detail.includes('weather.json')) loadReal(); });    // it did not come: no signal (shell.js)
   setInterval(() => { if (on && !document.hidden) update(); }, 60e3);      // the sun moves, the hour passes
 
   // the hour on the slider: k0 is now, k the hour shown, t its time (now itself at 0)

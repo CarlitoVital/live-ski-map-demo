@@ -98,6 +98,7 @@ export function startSnow(live) {
     })();
     return loading;
   }
+  addEventListener('skimap-again', (e) => { if (e.detail.some((n) => n.startsWith('snow.'))) loadReal(); });                 // it did not come: no signal (shell.js)
   // which snow: a demo scenario's line, or today's satellite and stations
   function source() {
     const demo = live.feed()?.demo;

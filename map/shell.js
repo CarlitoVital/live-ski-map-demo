@@ -22,21 +22,39 @@ export const webPage = () => CONFIG.web || `${location.origin}${location.pathnam
 // first start the one it came with. The page says how old they are. (On the page the service worker does this.)
 const LIVE = new URL(CONFIG.live || './live/', import.meta.url);
 export async function liveFile(name, cache = 'no-cache') {
-  if (!CONFIG.live) return fetch(new URL(name, LIVE), { cache });
+  if (!CONFIG.live) {
+    if (!navigator.onLine) soon(name);
+    return fetch(new URL(name, LIVE), { cache }).catch((e) => { soon(name); throw e; });
+  }
   const key = `skimap.file.${name}`;
   try {
-    const res = await fetch(new URL(name, LIVE), { cache, signal: AbortSignal.timeout(15000) });
+    const res = await fetch(new URL(name, LIVE), { cache, signal: AbortSignal.timeout(20000) });
     if (res.ok) {
       const b = await res.clone().blob(), r = new FileReader();
       r.onload = () => { try { localStorage.setItem(key, r.result); } catch { /* full: it goes on without */ } };
       r.readAsDataURL(b);
     }
-    if (res.ok || res.status === 404) return res;
+    if (res.ok || res.status === 404) { missed.delete(name); if (!missed.size) tries = 0; return res; }
   } catch { /* no network */ }
+  soon(name);
   let old = null;
   try { old = localStorage.getItem(key); } catch { /* none kept */ }
   return fetch(old || new URL(`./live/${name}`, import.meta.url));
 }
+// What did not come, for want of a signal, is asked for again: after 20 s, 40 s, 80 s ..., and at once when the signal
+// is back. Who needs the file listens for 'skimap-again', with the names.
+const missed = new Set();
+let tries = 0, waiting = 0;
+function again() {
+  clearTimeout(waiting); waiting = 0;
+  if (document.hidden) { document.addEventListener('visibilitychange', again, { once: true }); return; }
+  const names = [...missed];
+  missed.clear();
+  if (names.length) dispatchEvent(new CustomEvent('skimap-again', { detail: names }));
+}
+function soon(name) { missed.add(name); if (!waiting) waiting = setTimeout(again, 20e3 * 2 ** Math.min(tries++, 4)); }
+addEventListener('online', () => { if (missed.size) { tries = 0; setTimeout(again, 500); } });
+
 // What the visitor asked for and wants to go on when the screen is off: 'guide' (being led), 'day' (counting the
 // day). And what they should hear of then. The app listens (mobile/src/native.js); a browser stops with the screen.
 const doing = new Set();

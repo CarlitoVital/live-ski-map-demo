@@ -458,7 +458,7 @@ export async function startLive(ctx) {
   api.anim = anim?.api; api.snow = snow?.api; api.sky = sky?.api; api.signs = signs?.api;
 
   // ---------------------------------------------------------------- start
-  try { scenarios = await getJSON('demo/index.json'); } catch { scenarios = []; }
+  if (!plain) try { scenarios = await getJSON('demo/index.json'); } catch { scenarios = []; }
   const want = ctx.params.get('demo');
   source = want && scenarios.some((s) => s.name === want) && want !== 'today' ? want : null;
   fillScenarios();
