@@ -217,6 +217,8 @@
     "day.startApp": "Jetzt zählen",
     "plain.route": "Ein Vorschlag auf markierten Pisten, keine Sicherheitsberatung. Ob sie und die Lifte jetzt offen sind, weiss diese Karte nicht: Achten Sie auf Tafeln und Signale.",
     "app.lost": "Das Handy hat die Karte geschlossen, um Speicher zu sparen.",
+    "load.old": "Dieser Browser ist zu alt für die Karte. Es braucht Safari ab 16.4, Chrome oder Edge ab 89 oder Firefox ab 108.",
+    "load.files": "Die Karte ist nicht vollständig angekommen. Laden Sie die Seite neu, um es nochmals zu versuchen.",
     "route.btn": "Route",
     "route.title": "Routenplaner",
     "route.close": "Routenplaner schliessen",

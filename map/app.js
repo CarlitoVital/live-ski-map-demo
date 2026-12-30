@@ -8,9 +8,10 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { iconSprite, iconSvg } from './icons.js';
 import { loadLang, setLang, onLang, applyDom, t, term, exact, placeName, num, lang, pickLang, deviceLang, LANGS } from './i18n.js';
-import { CONFIG, covered, go, make, onTab, phone, store, toast } from './shell.js';
+import { begun, CONFIG, covered, go, make, onTab, phone, store, toast } from './shell.js';
 import { signFor } from './signs.js';
 import { AMBER, ARROWS_FROM, DARK, GREY, STEEP, WHITE, arrowShader, edgeAt, hasArrows, steepness, widthAt } from './look.js';
+begun.map = true;
 
 {
 const $ = (id) => document.getElementById(id);

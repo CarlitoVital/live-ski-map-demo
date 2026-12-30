@@ -294,12 +294,22 @@ async function startWorker() {
 }
 // the map can't start (no WebGL, no data): the first page says so; the emergency page works all the same
 addEventListener('skimap-failed', () => { $('tdState').textContent = t('app.failed'); });
+// the map's code did not even begin: a browser too old for it, or a file that got lost on the way
+export const begun = { map: false };
+const langP = loadLang(pickLang());
+addEventListener('load', async () => {
+  if (begun.map) return;
+  await langP.catch(() => {});
+  dispatchEvent(new Event('skimap-failed'));
+  const key = HTMLScriptElement.supports?.('importmap') ? 'load.files' : 'load.old';
+  $('loadText').dataset.t = key; $('loadText').textContent = t(key); $('tdState').textContent += ` ${t(key)}`;
+});
 
 // ------------------------------------------------------------------ start
 for (const b of $('bar').children) b.addEventListener('click', () => go(b.dataset.tab));
 $('subBack').addEventListener('click', back);
 $('heroMap').addEventListener('click', () => go('map'));
-loadLang(pickLang()).then(() => {
+langP.then(() => {
   for (const id of ['bar', 'today', 'sos', 'sub']) applyDom($(id));
   patrolButton();
   onLang(() => { patrolButton(); sosDraw(); if (S.sub) fillSub(); });
