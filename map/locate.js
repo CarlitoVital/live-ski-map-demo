@@ -1,6 +1,6 @@
 // The visitor's live location: a blue dot, a ring for its accuracy, an arrow while they move. Only a tap on the
 // button asks the browser for it, and it stays in the browser: it is not sent, not stored, and not in a link.
-// The demo can show an example location instead, for people who are not on the mountain.
+// Who is far from the mountain can try an example location instead; in the demo anybody can. It is always marked as one.
 import { num, onLang, t } from './i18n.js';
 import { wgs84ToLv95 } from './route.js';
 
@@ -14,6 +14,8 @@ export function startLocate(live, planner) {
   const S = { on: false, follow: false, fix: null, example: false };
   let watch = null, timer = 0, dot = null, ring = null, shownMsg = null;
 
+  const mayTry = (key) => !!live.feed()?.demo || key === 'loc.outside';       // the example: outside the map, or in the demo
+
   // ---------------------------------------------------------------- what the message says
   function say(key, vars, { example = false, keep = false } = {}) {
     shownMsg = key ? { key, vars, example, keep } : null;
@@ -24,7 +26,7 @@ export function startLocate(live, planner) {
     const p = document.createElement('p');
     p.textContent = t(key, vars);
     msg.append(p);
-    if (example && live.feed()?.demo) msg.append(button(t('loc.example'), startExample));
+    if (example && mayTry(key)) msg.append(button(t('loc.example'), startExample));
     const x = button('×', () => say(null));
     x.className = 'loc-x'; x.setAttribute('aria-label', t('loc.close'));
     msg.append(x);
@@ -127,7 +129,7 @@ export function startLocate(live, planner) {
   });
   ctx.controls.addEventListener('start', () => { if (S.follow && S.fix) { S.follow = false; buttonState(); } });      // moved by hand
 
-  // ---------------------------------------------------------------- the demo's example location
+  // ---------------------------------------------------------------- the example location
   // It stands on a slope until a route starts from it; then it skis that route, faster than real.
   function startExample() {
     stop();
@@ -153,6 +155,6 @@ export function startLocate(live, planner) {
   function follow(d) { S.follow = true; buttonState(); if (S.fix) ctx.flyTo({ x: S.fix.x, y: S.fix.y, d }); }
   const overview = () => { if (S.follow) { S.follow = false; buttonState(); } };
   // why there is no position, for the route planner's page: {text, example: may one be offered}
-  const problem = () => (shownMsg && !S.fix && shownMsg.key !== 'loc.wait' ? { text: t(shownMsg.key, shownMsg.vars), example: shownMsg.example && !!live.feed()?.demo } : null);
+  const problem = () => (shownMsg && !S.fix && shownMsg.key !== 'loc.wait' ? { text: t(shownMsg.key, shownMsg.vars), example: shownMsg.example && mayTry(shownMsg.key) } : null);
   return { start, stop, problem, fix: () => S.fix, api: { state: S, example: startExample, follow, overview, stop, message: () => (msg.hidden ? '' : msg.textContent) } };
 }

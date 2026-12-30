@@ -237,10 +237,12 @@ function sosWatch() {
 // {main: "Slope 13, blue", near: "250 m below ...", coord, more, text}
 export function sosPlace(f = sos.fix) {
   if (!f) return null;
+  // the map's words and heights only where the map is, Swiss coordinates only in Switzerland: elsewhere they mean nothing
+  const swiss = f.E > 2480e3 && f.E < 2840e3 && f.N > 1070e3 && f.N < 1300e3;
   const w = sos.words?.(f.E, f.N) || {}, h = w.h ?? f.h, clock = Date.now() - f.time > 120e3 ? swissDate(f.time, { hour: '2-digit', minute: '2-digit' }) : '';      // the time only of an old one
-  const coord = `${num(Math.round(f.E))} / ${num(Math.round(f.N))}`, gps = f.lat != null ? `${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}` : '';
-  const more = [gps, h != null ? `${num(Math.round(h))}\u00a0m` : '', f.acc ? t('sos.exact', { m: num(Math.max(1, Math.round(f.acc))) }) : '', clock].filter(Boolean).join(' · ');
-  return { main: w.main || '', near: w.near || '', coord, more, text: [t('sos.message'), [w.main, w.near].filter(Boolean).join(', '), `${t('card.lv95')}: ${coord}`, more].filter(Boolean).join('\n') };
+  const gps = f.lat != null ? `${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}` : '', coord = swiss || !gps ? `${num(Math.round(f.E))} / ${num(Math.round(f.N))}` : gps;
+  const more = [coord === gps ? '' : gps, h != null ? `${num(Math.round(h))}\u00a0m` : '', f.acc ? t('sos.exact', { m: num(Math.max(1, Math.round(f.acc))) }) : '', clock].filter(Boolean).join(' · ');
+  return { main: w.main || '', near: w.near || '', coord, more, text: [t('sos.message'), [w.main, w.near].filter(Boolean).join(', '), `${coord === gps ? 'GPS' : t('card.lv95')}: ${coord}`, more].filter(Boolean).join('\n') };
 }
 function sosDraw() {
   const known = sos.known?.(), use = sos.fix && !(known && !known.example && known.time > sos.fix.time + 5000) ? sos.fix : known, example = use?.example, p = sosPlace(use);

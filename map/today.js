@@ -71,9 +71,10 @@ export function startToday(live, planner, locate) {
     for (const g of marks) { const d = Math.hypot(g.p[0] - x, g.p[1] - y); if (d < (m ? m.d : 1500)) m = { d, g }; }
     const dh = m && h - m.g.p[2], name = m && placeName(m.g.n);
     const near = !m ? '' : m.d < 35 ? t('place.at', { name }) : t(Math.abs(dh) < Math.max(12, m.d * 0.08) ? 'place.beside' : dh < 0 ? 'place.below' : 'place.above', { d: far(m.d), name });
-    return { main: main.charAt(0).toUpperCase() + main.slice(1), near, h };
+    const B = ctx.B, inside = x > B.x0 && x < B.x1 && y > B.y0 && y < B.y1;
+    return { main: main.charAt(0).toUpperCase() + main.slice(1), near, h: inside ? h : null };
   }
-  placeWords((E, N) => describe(E - F.origin[0], N - F.origin[1]), () => { const f = locate.fix(); return f ? { E: f.x + F.origin[0], N: f.y + F.origin[1], lat: f.lat, lon: f.lon, acc: f.acc, time: f.time, example: !!f.example } : null; });
+  placeWords((E, N) => describe(E - F.origin[0], N - F.origin[1]), () => { const f = locate.fix(); return f && (!f.example || live.feed()?.demo) ? { E: f.x + F.origin[0], N: f.y + F.origin[1], lat: f.lat, lon: f.lon, acc: f.acc, time: f.time, example: !!f.example } : null; });
 
   // ---------------------------------------------------------------- the way home
   // home: {lift: name} of a valley station, or {x, y, h, name} of a place chosen on the map
