@@ -43,7 +43,7 @@ The routes are suggestions on marked slopes, not safety advice, and their minute
 ## How it works
 
 - `map/` is the whole page, as static files, with three.js included. No cookies, no tracking, no requests to other sites. `build_site.py` stamps a version into `sw.js`, so that a phone takes a new version whole.
-- `.github/workflows/live-map.yml` runs the job every 10 minutes and publishes the page on GitHub Pages. `update_live.py demo` writes the demo status, `weather` the MeteoSwiss forecast, stations and radar, and `snow`, once a day, the snow cover seen by the satellite and the snow line from the stations.
+- `.github/workflows/live-map.yml` runs the job and publishes the page on GitHub Pages. The plan says every 10 minutes; GitHub starts it only a few times a day, when it has room. `update_live.py demo` writes the demo status, `weather` the MeteoSwiss forecast, stations and radar, and `snow`, once a day, the snow cover seen by the satellite and the snow line from the stations.
 - A source that fails leaves its last file in place, and the page shows how old it is.
 - GitHub stops the schedule of a public repository after 60 days without a commit. Actions > Live map > Enable workflow starts it again.
 - `map/live/ids.csv` lists every lift, slope and trail of the map, with a column for the ski area's own ids. That is where a real status feed would connect.
